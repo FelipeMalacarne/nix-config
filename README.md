@@ -291,7 +291,7 @@ sudo chmod 600 /var/lib/sops-age/keys.txt
 make secrets
 ```
 
-The key must match `.sops.yaml`. CI never decrypts secrets.
+The key must match `.sops.yaml`. Checks never decrypt secrets.
 
 ## Safe commands
 
@@ -367,14 +367,14 @@ Markdown backlog is in git history before its removal.
 ## Validation and deferred work
 
 Use `make eval-check` for evaluation, `make fmt-check` for formatting, and
-`make check` or `nix flake check path:.` for full validation. CI runs
-the full check natively on Linux and Apple-Silicon macOS. Native graphical
+`make check` or `nix flake check path:.` for full validation. There is no CI;
+run the checks locally before switching. Native graphical
 session, backup/restore, deployment and security-runtime checks remain
 operational follow-ups. Password-hash ownership, SSH/firewall policy, broad
 Tailscale trust, Disko device safety, Darwin SOPS bootstrap and backup/restore
 verification are deliberately deferred.
 
-Linux CI includes `desktop-sessions` (variants built by importing aspects, plus
+The Linux checks include `desktop-sessions` (variants built by importing aspects, plus
 rejections for two shells and for an X11-only selection with a shell),
 `umbriel-config` (generated TOML validated by the native CLI), and
 `greeter-sessions` (actual upstream discovery/argv/environment code and installed

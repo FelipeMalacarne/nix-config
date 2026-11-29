@@ -240,8 +240,7 @@ difference with `nix-diff`.
 
 `switch`, `test`, and `boot` are local-host-only by default; intentional
 cross-host activation requires `DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1`. Rollback
-never accepts cross-host overrides. CI runs pure `nix flake check` on native
-Linux and Apple-Silicon macOS and does not deploy or decrypt secrets.
+never accepts cross-host overrides. There is no CI; run the checks locally.
 
 Agents must finish formatting, evaluation and affected-closure builds before
 claiming a configuration is ready. Activation (`switch`, `test`, `boot`), rollback,
