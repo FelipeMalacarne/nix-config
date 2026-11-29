@@ -48,6 +48,11 @@
         registry.programming-credentials
         registry.k8s-credentials
       ];
+      mapaRelease = mkFeatureConfig [
+        self.modules.nixos.base
+        self.modules.nixos.mapa-release
+      ];
+      mapaReleaseTemplate = mapaRelease.sops.templates."mapa-release.env";
       baseHome = homeOf nativeBase;
       developmentHome = homeOf development;
       credentialsHome = homeOf credentials;
@@ -87,6 +92,24 @@
             )
           && lib.hasInfix "LINEAR_API_KEY" credentialsHome.programs.zsh.initContent
         ) "Explicit credential companions must supply their SOPS prerequisites and private paths";
+        assert lib.assertMsg (
+          platform != "nixos"
+          || (
+            mapaReleaseTemplate.owner == mapaRelease.my.user.name
+            && mapaReleaseTemplate.mode == "0400"
+            && mapaReleaseTemplate.path == "/run/secrets/rendered/mapa-release.env"
+            &&
+              lib.all
+                (
+                  name:
+                  mapaRelease.sops.secrets.${name}.sopsFile
+                  == mapaRelease.sops.secrets."mapa/cloudflare-api-token".sopsFile
+                )
+                [
+                  "mapa/cloudflare-account-id"
+                ]
+          )
+        ) "The Mapa release env file must be owner-only, rendered at the documented path";
         pkgs.runCommand "profile-composition" { } "touch $out";
       gaming = mkFeatureConfig [
         self.modules.nixos.base

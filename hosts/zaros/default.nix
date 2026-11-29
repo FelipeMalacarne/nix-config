@@ -13,6 +13,7 @@
     # dev
     docker
     programming-credentials
+    mapa-release
     k8s-credentials
     # ai
     claude-remote-control
