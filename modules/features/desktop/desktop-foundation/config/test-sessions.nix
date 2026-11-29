@@ -295,7 +295,7 @@ in
           lib.hasInfix "exec /example/bin/terminal -e "
             terminalHome.xsession.windowManager.i3.config.keybindings."Mod4+Shift+f"
         &&
-          terminalHome.programs.umbriel.settings.keybinds."Mod+Return".action == "spawn:/example/bin/terminal"
+          terminalHome.programs.umbriel.settings.keybinds."Mod+Return".action == "spawn /example/bin/terminal"
         && lib.hasInfix "TerminalApplication=/example/bin/terminal" terminalHome.xdg.configFile.kdeglobals.text
         && lib.hasInfix "TerminalService=example-terminal.desktop" terminalHome.xdg.configFile.kdeglobals.text
         && lib.hasInfix (builtins.unsafeDiscardStringContext "TerminalApplication=${zarosHome.my.desktop.terminalCommand}") zarosHome.xdg.configFile.kdeglobals.text;
@@ -376,10 +376,10 @@ in
     }
     {
       assertion =
-        zaros.xdg.portal.config ? umbriel
+        builtins.elem nativePortal zaros.xdg.portal.configPackages
         && zaros.xdg.portal.config ? hyprland
         && !(umbrielOnly.xdg.portal.config ? hyprland)
-        && !(hyprlandCaelestia.xdg.portal.config ? umbriel)
+        && !builtins.elem nativePortal hyprlandCaelestia.xdg.portal.configPackages
         && builtins.elem nativePortal umbrielOnly.xdg.portal.extraPortals
         && !builtins.elem nativePortal i3Only.xdg.portal.extraPortals
         && onlyHome.home.file ? ".XCompose";
@@ -480,7 +480,7 @@ in
         }
         {
           assertion =
-            settings.keybinds."Mod+Return".action == "spawn:${zarosHome.my.desktop.terminalCommand}"
+            settings.keybinds."Mod+Return".action == "spawn ${zarosHome.my.desktop.terminalCommand}"
             && lib.all (
               binding:
               let
@@ -489,7 +489,7 @@ in
                 );
               in
               settings.keybinds.${key} == {
-                action = "spawn:${binding.command}";
+                action = "spawn ${binding.command}";
                 repeat = false;
               }
             ) (lib.attrValues zarosHome.my.desktop.applicationBindings);

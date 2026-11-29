@@ -1,4 +1,5 @@
 [audio]
+colorize_icons = false
 enable_overdrive = true
 enable_sounds = false
 
@@ -35,7 +36,7 @@ accordion = false
 accordion_direction = "end"
 border_width = 1.0
 enabled = true
-fill = "surface_variant"
+fill = "surface_container"
 id = "g1"
 members = [
     "ram",
@@ -50,7 +51,7 @@ accordion = false
 accordion_direction = "end"
 border_width = 1.0
 enabled = true
-fill = "surface_variant"
+fill = "surface_container"
 id = "g2"
 members = [
     "notifications",
@@ -94,6 +95,7 @@ visible = true
 [dock]
 active_monitor_only = true
 auto_hide = true
+colorize_icons = false
 enabled = true
 margin_edge = 8
 position = "bottom"
@@ -120,6 +122,7 @@ major_interval = 4
 visible = true
 
 [notification]
+colorize_icons = false
 enable_daemon = true
 keep_dismissed_in_history = false
 layer = "overlay"
@@ -141,11 +144,12 @@ enabled = [
 ]
 
 [shell]
-app_icon_color = "outline"
-app_icon_colorize = false
+app_icon_color = "outline_variant"
 clipboard_auto_paste = "off"
 clipboard_enabled = false
 polkit_agent = true
+polkit_colorize_icons = false
+screen_time_colorize_icons = false
 screen_time_enabled = true
 settings_show_advanced = true
 setup_wizard_enabled = false
@@ -155,6 +159,7 @@ telemetry_enabled = false
 app_grid = false
 auto_paste = "off"
 categories = true
+colorize_icons = false
 sort_by_usage = true
 
 [shell.launcher.providers.panels]
@@ -218,6 +223,9 @@ countdown_seconds = 10
 label = "Reboot to UEFI"
 shortcut = "7"
 
+[shell.window_switcher]
+colorize_icons = false
+
 [system.monitor]
 gpu_poll_seconds = 0
 
@@ -249,6 +257,7 @@ enabled = true
 unit = "metric"
 
 [widget.active_window]
+colorize_icons = false
 display = "icon_and_text"
 max_length = 145
 show_empty_label = false
@@ -310,10 +319,14 @@ capsule = true
 show_value = false
 stat = "gpu_vram"
 
+[widget.taskbar]
+colorize_icons = false
+
 [widget.temp]
 show_value = false
 
 [widget.tray]
+colorize_icons = false
 drawer = true
 hide_passive = false
 
@@ -325,6 +338,7 @@ capsule = false
 show_condition = false
 
 [widget.workspaces]
+colorize_icons = false
 empty_color = "secondary"
 focused_color = "primary"
 font_weight = 700
@@ -334,5 +348,4 @@ labels_only_when_occupied = true
 max_label_chars = 2
 occupied_color = "secondary"
 pill_scale = 0.9
-show_all_outputs = false
 show_labels = false
