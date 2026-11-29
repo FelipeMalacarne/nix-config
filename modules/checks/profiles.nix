@@ -102,11 +102,13 @@
               lib.all
                 (
                   name:
-                  mapaRelease.sops.secrets.${name}.sopsFile
-                  == mapaRelease.sops.secrets."mapa/cloudflare-api-token".sopsFile
+                  mapaRelease.sops.secrets.${name}.sopsFile == mapaRelease.sops.secrets."mapa/cf-api-token".sopsFile
                 )
                 [
-                  "mapa/cloudflare-account-id"
+                  "mapa/cf-account-id"
+                  "mapa/cf-s3-access-key-id"
+                  "mapa/cf-s3-secret-access-key"
+                  "mapa/cf-s3-endpoint"
                 ]
           )
         ) "The Mapa release env file must be owner-only, rendered at the documented path";
