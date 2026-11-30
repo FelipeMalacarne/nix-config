@@ -1,6 +1,6 @@
 {
   flake.modules.homeManager.cli =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     {
       home.packages = with pkgs; [
         ripgrep
@@ -20,6 +20,9 @@
         enable = true;
         enableZshIntegration = true;
         nix-direnv.enable = true;
+        # Worktrees criados pelo herdr (herdr worktree create) nascem sem `direnv allow`;
+        # são sempre de repositórios próprios, então o .envrc deles carrega direto.
+        config.whitelist.prefix = [ "${config.home.homeDirectory}/.herdr/worktrees" ];
       };
 
       programs.tmux.enable = true;
