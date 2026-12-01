@@ -45,15 +45,24 @@ in
       # EnterWorktree asks before entering a path outside the repository, so
       # Claude Code places Claude's worktrees instead of Herdr.
       claudeRule = ''
-        - Work in a git worktree only through `EnterWorktree` with a `name`,
-          never through `git worktree add` or `herdr worktree create`. Claude
-          Code places it under `<repo>/.claude/worktrees/`, and a hook moves
-          this pane into a Herdr workspace for it.
+        - Work in a git worktree yourself only through `EnterWorktree` with a
+          `name`, never through `git worktree add`. Claude Code places it under
+          `<repo>/.claude/worktrees/`, and a hook moves this pane into a Herdr
+          workspace for it.
         - As soon as the branch is pushed or abandoned and `git status` shows
           nothing to keep, leave with `ExitWorktree` (`action: "remove"`),
           which moves the pane back and deletes the worktree; leave with
           `action: "keep"` while work remains. Ask before removing a worktree
-          you did not create.'';
+          you did not create.
+        - Hand work that needs its own worktree to a separate agent session,
+          not to a subagent, so it runs visibly in that worktree's workspace:
+          `herdr worktree create --cwd <repo> --branch <branch> --no-focus`,
+          then `herdr agent start <name> --kind claude --pane <root_pane> -- "<task>"`
+          with the `root_pane` it returns. Herdr runs no setup script, so put
+          the repository's worktree setup, if it has one, in the task. Follow
+          the agent with `herdr agent wait` and `herdr agent read`, and remove
+          the worktree with `herdr worktree remove --workspace <id>`, which
+          also closes the agent, once its branch is pushed or abandoned.'';
       # Claude's WorktreeCreate hook skips worktrees made through Bash, so the
       # rule is enforced on the Bash call instead.
       worktreeGuard = pkgs.writeShellScript "herdr-worktree-guard" ''
@@ -77,33 +86,57 @@ in
         ];
         text = builtins.readFile ./config/follow-worktree.sh;
       };
+      subagentView = pkgs.writeShellApplication {
+        name = "herdr-subagent-view";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.jq
+        ];
+        text = ''
+          tail -n +1 -F "$1" 2>/dev/null | jq --unbuffered -rj -f ${./config/subagent-view.jq}
+        '';
+      };
+      subagentPane = pkgs.writeShellApplication {
+        name = "herdr-subagent-pane";
+        runtimeInputs = [
+          herdr
+          pkgs.jq
+          subagentView
+        ];
+        text = builtins.readFile ./config/subagent-pane.sh;
+      };
+      json = pkgs.formats.json { };
+      command = exe: [
+        {
+          hooks = [
+            {
+              type = "command";
+              command = exe;
+              timeout = 30;
+            }
+          ];
+        }
+      ];
       # A plugin's hooks add to settings.json's. The writable settings keep a
       # locally changed hook array whole, so a new settings hook is lost once
       # another tool, such as Orca, has added hooks for the same event.
       # EnterWorktree and ExitWorktree change the session's directory without
       # firing CwdChanged.
-      followWorktreePlugin = pkgs.runCommand "claude-herdr-worktree" { } ''
-        install -Dm644 ${
-          json.generate "plugin.json" { name = "herdr-worktree"; }
-        } $out/.claude-plugin/plugin.json
+      hooksPlugin = pkgs.runCommand "claude-herdr-hooks" { } ''
+        install -Dm644 ${json.generate "plugin.json" { name = "herdr-hooks"; }} \
+          $out/.claude-plugin/plugin.json
         install -Dm644 ${
           json.generate "hooks.json" {
-            hooks.PostToolUse = [
-              {
-                matcher = "^(EnterWorktree|ExitWorktree)$";
-                hooks = [
-                  {
-                    type = "command";
-                    command = lib.getExe followWorktree;
-                    timeout = 30;
-                  }
-                ];
-              }
-            ];
+            hooks = {
+              PostToolUse = map (group: group // { matcher = "^(EnterWorktree|ExitWorktree)$"; }) (
+                command (lib.getExe followWorktree)
+              );
+              SubagentStart = command "${lib.getExe subagentPane} start";
+              SubagentStop = command "${lib.getExe subagentPane} stop";
+            };
           }
         } $out/hooks/hooks.json
       '';
-      json = pkgs.formats.json { };
     in
     {
       programs.herdr = {
@@ -177,7 +210,7 @@ in
         rules.herdr = rules claudeRule;
         hooks."herdr-agent-state.sh" = claudeHook;
         hooks."herdr-worktree-guard.sh" = worktreeGuard;
-        plugins.herdr-worktree = followWorktreePlugin;
+        plugins.herdr-hooks = hooksPlugin;
         settings.hooks.PreToolUse = [
           {
             matcher = "Bash";
@@ -288,12 +321,13 @@ in
         {
           assertion =
             lib.hasInfix "EnterWorktree" withClaude.programs.claude-code.rules.herdr
+            && lib.hasInfix "herdr agent start" withClaude.programs.claude-code.rules.herdr
             && lib.hasInfix "herdr worktree create" withOpencode.programs.opencode.context;
-          message = "Herdr must have Claude Code enter worktrees through EnterWorktree and OpenCode create them through Herdr.";
+          message = "Herdr must have Claude Code enter worktrees through EnterWorktree and delegate them to Herdr agents, and OpenCode create them through Herdr.";
         }
         {
           assertion =
-            withClaude.programs.claude-code.plugins ? herdr-worktree
+            withClaude.programs.claude-code.plugins ? herdr-hooks
             && !(withClaude.programs.claude-code.settings.hooks ? PostToolUse);
           message = "Herdr must move the Claude pane through a plugin hook, not a settings.json hook.";
         }
@@ -353,14 +387,32 @@ in
         [ -z "$(guard "" 'git worktree add ../x -b x')" ]
 
         # Outside Herdr and for subagents the pane stays where it is.
-        plugin=${withClaude.programs.claude-code.plugins.herdr-worktree}
-        ${lib.getExe pkgs.jq} -e '.name == "herdr-worktree"' $plugin/.claude-plugin/plugin.json
+        plugin=${withClaude.programs.claude-code.plugins.herdr-hooks}
+        ${lib.getExe pkgs.jq} -e '.name == "herdr-hooks"' $plugin/.claude-plugin/plugin.json
         follow=$(${lib.getExe pkgs.jq} -er \
           '.hooks.PostToolUse[] | select(.matcher == "^(EnterWorktree|ExitWorktree)$") | .hooks[0].command' \
           $plugin/hooks/hooks.json)
         follow() { HERDR_ENV=$1 $follow <<<"$2"; }
         follow "" '{"cwd":"/nonexistent"}'
         follow 1 '{"cwd":"/nonexistent","agent_id":"a"}'
+
+        # Subagent panes stay closed outside Herdr, and the viewer renders the
+        # prompt, tool calls and results of a subagent transcript.
+        for event in SubagentStart SubagentStop; do
+          hook=$(${lib.getExe pkgs.jq} -er ".hooks.$event[0].hooks[0].command" $plugin/hooks/hooks.json)
+          HERDR_ENV= $hook <<<'{"agent_id":"a"}'
+        done
+        cat > transcript.jsonl <<'EOF'
+        {"type":"user","message":{"content":"run pwd"}}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"pwd"}}]}}
+        {"type":"user","message":{"content":[{"type":"tool_result","content":"/repo"}]}}
+        {"type":"assistant","message":{"content":[{"type":"text","text":"It is /repo."}]}}
+        EOF
+        ${lib.getExe pkgs.jq} -rj -f ${./config/subagent-view.jq} transcript.jsonl | sed 's/\x1b\[[0-9;]*m//g' > view
+        grep -qx '▶ run pwd' view
+        grep -qx '● Bash pwd' view
+        grep -qx '  ⎿ /repo' view
+        grep -qx 'It is /repo.' view
         touch $out
       '';
     };
