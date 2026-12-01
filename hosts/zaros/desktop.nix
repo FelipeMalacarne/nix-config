@@ -1,7 +1,7 @@
 { ... }:
 {
   my.desktop = {
-    defaultSession = "hyprland";
+    defaultSession = "umbriel";
 
     monitors = {
       main = {
