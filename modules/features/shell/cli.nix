@@ -7,6 +7,7 @@
         fd
         jq
         bat
+        dua
         fastfetch
         zip
         unzip
@@ -20,9 +21,12 @@
         enable = true;
         enableZshIntegration = true;
         nix-direnv.enable = true;
-        # Worktrees criados pelo herdr (herdr worktree create) nascem sem `direnv allow`;
-        # são sempre de repositórios próprios, então o .envrc deles carrega direto.
-        config.whitelist.prefix = [ "${config.home.homeDirectory}/.herdr/worktrees" ];
+        # Worktrees criados pelo herdr (herdr worktree create) e pelo Orca nascem sem
+        # `direnv allow`; são sempre de repositórios próprios, então o .envrc deles carrega direto.
+        config.whitelist.prefix = [
+          "${config.home.homeDirectory}/.herdr/worktrees"
+          "${config.home.homeDirectory}/orca/workspaces"
+        ];
       };
 
       programs.tmux.enable = true;

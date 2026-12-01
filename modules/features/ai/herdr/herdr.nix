@@ -20,11 +20,18 @@ in
         substitute ${herdr}/share/herdr/integrations/claude/herdr-agent-state.sh $out \
           --replace-fail python3 ${pkgs.python3}/bin/python3
       '';
-      rules = ''
+      rules = worktreeRule: ''
         # Herdr
 
         When `HERDR_ENV` is `1`, this session runs inside a Herdr pane.
 
+        ${worktreeRule}
+        - Run processes that must outlive the turn, such as dev servers and
+          watchers, in a sibling pane: `herdr pane split --current --no-focus`,
+          then `herdr pane run`.
+        - Read the `herdr` skill before any other Herdr command.
+      '';
+      opencodeRule = ''
         - Create git worktrees with
           `herdr worktree create --cwd <repo> --branch <branch> --no-focus`,
           never with `git worktree add`. Herdr places them under
@@ -34,12 +41,19 @@ in
           pushed or abandoned and `git status` shows nothing to keep. A later
           fix to the same branch creates a new worktree. Before ending a task,
           run `herdr worktree list --cwd <repo>` and remove yours; ask before
-          removing one you did not create.
-        - Run processes that must outlive the turn, such as dev servers and
-          watchers, in a sibling pane: `herdr pane split --current --no-focus`,
-          then `herdr pane run`.
-        - Read the `herdr` skill before any other Herdr command.
-      '';
+          removing one you did not create.'';
+      # EnterWorktree asks before entering a path outside the repository, so
+      # Claude Code places Claude's worktrees instead of Herdr.
+      claudeRule = ''
+        - Work in a git worktree only through `EnterWorktree` with a `name`,
+          never through `git worktree add` or `herdr worktree create`. Claude
+          Code places it under `<repo>/.claude/worktrees/`, and a hook moves
+          this pane into a Herdr workspace for it.
+        - As soon as the branch is pushed or abandoned and `git status` shows
+          nothing to keep, leave with `ExitWorktree` (`action: "remove"`),
+          which moves the pane back and deletes the worktree; leave with
+          `action: "keep"` while work remains. Ask before removing a worktree
+          you did not create.'';
       # Claude's WorktreeCreate hook skips worktrees made through Bash, so the
       # rule is enforced on the Bash call instead.
       worktreeGuard = pkgs.writeShellScript "herdr-worktree-guard" ''
@@ -50,10 +64,19 @@ in
           hookSpecificOutput: {
             hookEventName: "PreToolUse",
             permissionDecision: "deny",
-            permissionDecisionReason: "Inside Herdr, create worktrees with `herdr worktree create --cwd <repo> --branch <branch> --no-focus` instead of `git worktree add`."
+            permissionDecisionReason: "Inside Herdr, work in worktrees through the EnterWorktree tool instead of `git worktree add`."
           }
         }'
       '';
+      followWorktree = pkgs.writeShellApplication {
+        name = "herdr-follow-worktree";
+        runtimeInputs = [
+          herdr
+          pkgs.git
+          pkgs.jq
+        ];
+        text = builtins.readFile ./config/follow-worktree.sh;
+      };
     in
     {
       programs.herdr = {
@@ -117,16 +140,17 @@ in
 
       programs.opencode = lib.mkIf config.programs.opencode.enable {
         skills.herdr = skill;
-        context = rules;
+        context = rules opencodeRule;
       };
 
       # Mirrors `herdr integration install claude`: the same hook path and entry
       # keep `herdr integration status` current and a reinstall from duplicating it.
       programs.claude-code = lib.mkIf claude.enable {
         skills.herdr = skill;
-        rules.herdr = rules;
+        rules.herdr = rules claudeRule;
         hooks."herdr-agent-state.sh" = claudeHook;
         hooks."herdr-worktree-guard.sh" = worktreeGuard;
+        hooks."herdr-follow-worktree.sh" = lib.getExe followWorktree;
         settings.hooks.PreToolUse = [
           {
             matcher = "Bash";
@@ -135,6 +159,20 @@ in
                 type = "command";
                 command = "bash '${claude.configDir}/hooks/herdr-worktree-guard.sh'";
                 timeout = 10;
+              }
+            ];
+          }
+        ];
+        # EnterWorktree and ExitWorktree change the session's directory
+        # without firing CwdChanged.
+        settings.hooks.PostToolUse = [
+          {
+            matcher = "^(EnterWorktree|ExitWorktree)$";
+            hooks = [
+              {
+                type = "command";
+                command = "bash '${claude.configDir}/hooks/herdr-follow-worktree.sh'";
+                timeout = 30;
               }
             ];
           }
@@ -236,9 +274,25 @@ in
         }
         {
           assertion =
-            lib.hasInfix "herdr worktree create" withClaude.programs.claude-code.rules.herdr
-            && withOpencode.programs.opencode.context == withClaude.programs.claude-code.rules.herdr;
-          message = "Herdr must give Claude Code and OpenCode the same worktree rule.";
+            lib.hasInfix "EnterWorktree" withClaude.programs.claude-code.rules.herdr
+            && lib.hasInfix "herdr worktree create" withOpencode.programs.opencode.context;
+          message = "Herdr must have Claude Code enter worktrees through EnterWorktree and OpenCode create them through Herdr.";
+        }
+        {
+          assertion =
+            withClaude.programs.claude-code.settings.hooks.PostToolUse == [
+              {
+                matcher = "^(EnterWorktree|ExitWorktree)$";
+                hooks = [
+                  {
+                    type = "command";
+                    command = "bash '${hooksDir}/herdr-follow-worktree.sh'";
+                    timeout = 30;
+                  }
+                ];
+              }
+            ];
+          message = "The Claude PostToolUse hook must move the pane after EnterWorktree and ExitWorktree.";
         }
         {
           assertion =
@@ -270,7 +324,8 @@ in
       ];
 
       # Herdr's own parsers accept the generated config and the managed hook,
-      # and the installed guard denies only `git worktree add` inside Herdr.
+      # the installed guard denies only `git worktree add` inside Herdr, and
+      # the worktree hook leaves panes outside Herdr and subagents alone.
       checks.herdr-integration = pkgs.runCommand "herdr-integration" { } ''
         export HOME=$TMPDIR/home
         mkdir -p $HOME
@@ -293,6 +348,11 @@ in
         [ -z "$(guard 1 'git worktree list')" ]
         [ -z "$(guard 1 'herdr worktree create --branch x --no-focus')" ]
         [ -z "$(guard "" 'git worktree add ../x -b x')" ]
+
+        # Outside Herdr and for subagents the pane stays where it is.
+        follow() { HERDR_ENV=$1 bash $HOME/.claude/hooks/herdr-follow-worktree.sh <<<"$2"; }
+        follow "" '{"cwd":"/nonexistent"}'
+        follow 1 '{"cwd":"/nonexistent","agent_id":"a"}'
         touch $out
       '';
     };

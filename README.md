@@ -67,7 +67,12 @@ to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`), the rule has
 agents create worktrees with `herdr worktree create` and run long-lived
 processes in sibling panes. In Claude Code, a `PreToolUse` hook denies
 `git worktree add` there, because Claude's `WorktreeCreate` hook does not see
-worktrees made through Bash.
+worktrees made through Bash. Claude instead creates and enters worktrees with
+`EnterWorktree`, under `<repo>/.claude/worktrees/`, because entering a path
+outside the repository asks for confirmation each time. A `PostToolUse` hook
+then moves Claude's pane into a Herdr workspace for the worktree, replacing
+the idle shell Herdr opens there. `ExitWorktree` moves the pane back to the
+main checkout's workspace.
 
 Platform profiles forward their Home Manager composition to the primary user
 through `home-manager.sharedModules`. Hosts select a platform profile once; additional Home Manager imports are for
