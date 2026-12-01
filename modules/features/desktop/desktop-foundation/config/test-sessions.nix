@@ -156,11 +156,6 @@ let
     in
     !result.success || !result.value;
   sessionNames = c: c.services.displayManager.sessionData.sessionNames;
-  idleScoped =
-    service: target:
-    service.Unit.After == [ target ]
-    && service.Unit.PartOf == [ target ]
-    && service.Install.WantedBy == [ target ];
   onlyHome = home umbrielOnly;
   noneHome = home shellNone;
   i3Home = home i3Only;
@@ -365,14 +360,13 @@ in
     }
     {
       assertion =
-        idleScoped zarosHome.systemd.user.services.hypridle "wayland-session@hyprland.desktop.target"
-        && idleScoped zarosHome.systemd.user.services.swayidle "umbriel-session.target"
-        && !(onlyHome.systemd.user.services ? hypridle)
-        && zarosHome.services.swayidle.events.before-sleep == zarosHome.my.desktop.shellCommands.lock
-        &&
-          zarosHome.services.hypridle.settings.general.before_sleep_cmd
-          == zarosHome.my.desktop.shellCommands.lock;
-      message = "Idle services must be scoped to their session and lock through the selected shell";
+        lib.all (home: !(home.systemd.user.services ? hypridle || home.systemd.user.services ? swayidle)) [
+          zarosHome
+          onlyHome
+        ]
+        && zarosHome.programs.noctalia.settings.idle.behavior.lock.enabled
+        && zarosHome.programs.noctalia.settings.idle.behavior.screen-off.enabled;
+      message = "Noctalia must own idle so media inhibits apply; no compositor idle daemon may run beside it";
     }
     {
       assertion =

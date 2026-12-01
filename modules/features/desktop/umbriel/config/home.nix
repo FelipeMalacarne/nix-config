@@ -5,7 +5,6 @@
   ...
 }:
 let
-  umbriel = lib.getExe config.programs.umbriel.package;
   shellCommands = config.my.desktop.shellCommands;
   once = action: {
     inherit action;
@@ -265,27 +264,6 @@ in
         // movementBindings
         // resizeBindings
         // applicationBindings;
-      };
-    };
-
-    services.swayidle = {
-      enable = true;
-      systemdTargets = [ "umbriel-session.target" ];
-      timeouts = [
-        {
-          timeout = 180;
-          command = shellCommands.lock;
-        }
-        {
-          timeout = 240;
-          command = "${umbriel} msg dpms-off";
-          resumeCommand = "${umbriel} msg dpms-on";
-        }
-      ];
-      events = {
-        lock = shellCommands.lock;
-        before-sleep = shellCommands.lock;
-        after-resume = "${umbriel} msg dpms-on";
       };
     };
   };

@@ -46,7 +46,6 @@ in
       hyprctl = "${pkgs.hyprland}/bin/hyprctl";
       playerctl = lib.getExe pkgs.playerctl;
       wpctl = "${pkgs.wireplumber}/bin/wpctl";
-      dpms = action: "${hyprctl} dispatch 'hl.dsp.dpms({ action = \"${action}\" })'";
       shellCommands = config.my.desktop.shellCommands;
       shellCommandJson = name: builtins.toJSON shellCommands.${name};
       terminalCommand = config.my.desktop.terminalCommand;
@@ -123,28 +122,6 @@ in
     in
     {
       config = {
-        services.hypridle = {
-          enable = true;
-          systemdTarget = "wayland-session@hyprland.desktop.target";
-          settings = {
-            general = {
-              lock_cmd = shellCommands.lock;
-              before_sleep_cmd = shellCommands.lock;
-              after_sleep_cmd = dpms "enable";
-            };
-            listener = [
-              {
-                timeout = 180;
-                on-timeout = shellCommands.lock;
-              }
-              {
-                timeout = 240;
-                on-timeout = dpms "disable";
-                on-resume = dpms "enable";
-              }
-            ];
-          };
-        };
         wayland.windowManager.hyprland = {
           enable = true;
           configType = "lua";

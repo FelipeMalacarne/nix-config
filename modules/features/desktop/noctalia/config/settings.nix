@@ -82,10 +82,16 @@ in
         notification.background_opacity = config.stylix.opacity.popups;
         osd.background_opacity = config.stylix.opacity.popups;
         wallpaper.default.path = toString config.stylix.image;
-        # Hypridle remains responsible for idle timeouts.
+        # Noctalia owns idle so screensaver inhibits from media players suspend the timeouts.
         idle.behavior = {
-          lock.enabled = false;
-          screen-off.enabled = false;
+          lock = {
+            enabled = true;
+            timeout = 180;
+          };
+          screen-off = {
+            enabled = true;
+            timeout = 240;
+          };
           lock-and-suspend.enabled = false;
         };
       };

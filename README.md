@@ -167,11 +167,12 @@ Caelestia uses its official HM unit scoped to the Hyprland UWSM target and is no
 supported with Umbriel. An X11-only selection must not import a shell.
 
 Umbriel's `start-umbriel` owns `umbriel.service` and `umbriel-session.target`;
-do not wrap it in UWSM. Hyprland retains its UWSM lifecycle. Hypridle is scoped to
-`wayland-session@hyprland.desktop.target`; Swayidle is scoped to
-`umbriel-session.target`. Each locks after 180 seconds and turns displays off
-after 240 seconds using its compositor's DPMS commands. Noctalia's own idle
-behavior is disabled. Portals route per desktop (`umbriel;gtk`, `hyprland;gtk`)
+do not wrap it in UWSM. Hyprland retains its UWSM lifecycle. The shell owns idle:
+Noctalia locks after 180 seconds and turns displays off after 240 seconds through
+its native compositor backends, and pauses both while an application holds an
+`org.freedesktop.ScreenSaver` inhibit, as browsers do during video playback.
+Hypridle and Swayidle are not used: they ignore those D-Bus inhibits, which
+Noctalia owns. Portals route per desktop (`umbriel;gtk`, `hyprland;gtk`)
 with GTK as the common fallback.
 
 Monitor facts live in `hosts/zaros/desktop.nix`. Umbriel matches the exact
@@ -199,7 +200,7 @@ Reusable UI preferences live in
 and supplies a Stylix-derived palette, dynamic fonts, opacity, home-directory
 paths, and initial wallpaper to produce `~/.config/noctalia/config.toml`. Startup
 and keybindings use the same configured package and the `noctalia msg` interface.
-Session-scoped Hypridle/Swayidle own idle timeouts.
+Its `idle.behavior` settings own idle timeouts.
 
 The old v4 JSON settings and QML plugins are not compatible with v5. The built-in
 screenshot widget replaces the old screenshot plugin, but recording, model usage,
