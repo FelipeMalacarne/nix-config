@@ -4,7 +4,9 @@
 
   disko.devices = {
     disk.main = {
-      device = "/dev/sda";
+      # SATA port of the 512 GB SSD. Kernel names swap with the old HDD on
+      # ata-1, and by-id would publish the serial.
+      device = "/dev/disk/by-path/pci-0000:00:17.0-ata-2.0";
       type = "disk";
       content = {
         type = "gpt";
