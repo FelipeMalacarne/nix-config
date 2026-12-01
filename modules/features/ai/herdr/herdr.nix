@@ -77,6 +77,33 @@ in
         ];
         text = builtins.readFile ./config/follow-worktree.sh;
       };
+      # A plugin's hooks add to settings.json's. The writable settings keep a
+      # locally changed hook array whole, so a new settings hook is lost once
+      # another tool, such as Orca, has added hooks for the same event.
+      # EnterWorktree and ExitWorktree change the session's directory without
+      # firing CwdChanged.
+      followWorktreePlugin = pkgs.runCommand "claude-herdr-worktree" { } ''
+        install -Dm644 ${
+          json.generate "plugin.json" { name = "herdr-worktree"; }
+        } $out/.claude-plugin/plugin.json
+        install -Dm644 ${
+          json.generate "hooks.json" {
+            hooks.PostToolUse = [
+              {
+                matcher = "^(EnterWorktree|ExitWorktree)$";
+                hooks = [
+                  {
+                    type = "command";
+                    command = lib.getExe followWorktree;
+                    timeout = 30;
+                  }
+                ];
+              }
+            ];
+          }
+        } $out/hooks/hooks.json
+      '';
+      json = pkgs.formats.json { };
     in
     {
       programs.herdr = {
@@ -150,7 +177,7 @@ in
         rules.herdr = rules claudeRule;
         hooks."herdr-agent-state.sh" = claudeHook;
         hooks."herdr-worktree-guard.sh" = worktreeGuard;
-        hooks."herdr-follow-worktree.sh" = lib.getExe followWorktree;
+        plugins.herdr-worktree = followWorktreePlugin;
         settings.hooks.PreToolUse = [
           {
             matcher = "Bash";
@@ -159,20 +186,6 @@ in
                 type = "command";
                 command = "bash '${claude.configDir}/hooks/herdr-worktree-guard.sh'";
                 timeout = 10;
-              }
-            ];
-          }
-        ];
-        # EnterWorktree and ExitWorktree change the session's directory
-        # without firing CwdChanged.
-        settings.hooks.PostToolUse = [
-          {
-            matcher = "^(EnterWorktree|ExitWorktree)$";
-            hooks = [
-              {
-                type = "command";
-                command = "bash '${claude.configDir}/hooks/herdr-follow-worktree.sh'";
-                timeout = 30;
               }
             ];
           }
@@ -280,19 +293,9 @@ in
         }
         {
           assertion =
-            withClaude.programs.claude-code.settings.hooks.PostToolUse == [
-              {
-                matcher = "^(EnterWorktree|ExitWorktree)$";
-                hooks = [
-                  {
-                    type = "command";
-                    command = "bash '${hooksDir}/herdr-follow-worktree.sh'";
-                    timeout = 30;
-                  }
-                ];
-              }
-            ];
-          message = "The Claude PostToolUse hook must move the pane after EnterWorktree and ExitWorktree.";
+            withClaude.programs.claude-code.plugins ? herdr-worktree
+            && !(withClaude.programs.claude-code.settings.hooks ? PostToolUse);
+          message = "Herdr must move the Claude pane through a plugin hook, not a settings.json hook.";
         }
         {
           assertion =
@@ -350,7 +353,12 @@ in
         [ -z "$(guard "" 'git worktree add ../x -b x')" ]
 
         # Outside Herdr and for subagents the pane stays where it is.
-        follow() { HERDR_ENV=$1 bash $HOME/.claude/hooks/herdr-follow-worktree.sh <<<"$2"; }
+        plugin=${withClaude.programs.claude-code.plugins.herdr-worktree}
+        ${lib.getExe pkgs.jq} -e '.name == "herdr-worktree"' $plugin/.claude-plugin/plugin.json
+        follow=$(${lib.getExe pkgs.jq} -er \
+          '.hooks.PostToolUse[] | select(.matcher == "^(EnterWorktree|ExitWorktree)$") | .hooks[0].command' \
+          $plugin/hooks/hooks.json)
+        follow() { HERDR_ENV=$1 $follow <<<"$2"; }
         follow "" '{"cwd":"/nonexistent"}'
         follow 1 '{"cwd":"/nonexistent","agent_id":"a"}'
         touch $out

@@ -69,8 +69,9 @@ processes in sibling panes. In Claude Code, a `PreToolUse` hook denies
 `git worktree add` there, because Claude's `WorktreeCreate` hook does not see
 worktrees made through Bash. Claude instead creates and enters worktrees with
 `EnterWorktree`, under `<repo>/.claude/worktrees/`, because entering a path
-outside the repository asks for confirmation each time. A `PostToolUse` hook
-then moves Claude's pane into a Herdr workspace for the worktree, replacing
+outside the repository asks for confirmation each time. A `PostToolUse` hook,
+shipped as a plugin so that hooks other tools add to `settings.json` cannot
+displace it, then moves Claude's pane into a Herdr workspace for the worktree, replacing
 the idle shell Herdr opens there. `ExitWorktree` moves the pane back to the
 main checkout's workspace.
 
