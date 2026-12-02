@@ -17,6 +17,7 @@ in
   flake.modules.homeManager = {
     ai-skills = publish {
       ai-client-troubleshooting = ./skills/ai-client-troubleshooting;
+      nix-flake-development = ./skills/nix-flake-development;
     };
     # Optional user workflow: hosts select it independently of the AI profile.
     linear-issue-skill = publish {

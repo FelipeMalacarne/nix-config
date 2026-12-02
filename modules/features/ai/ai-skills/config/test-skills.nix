@@ -57,6 +57,7 @@ let
   ];
   source = ../skills/linear-issue;
   contextSource = ../skills/linear-context;
+  flakeSource = ../skills/nix-flake-development;
   python = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
 in
 assert !(absent.programs.claude-code.skills ? linear-issue);
@@ -73,6 +74,7 @@ assert
   builtins.attrNames both.programs.claude-code.skills == [
     "ai-client-troubleshooting"
     "linear-issue"
+    "nix-flake-development"
   ];
 assert !(unselected.programs.claude-code.skills ? linear-context);
 assert context.programs.claude-code.skills == { linear-context = contextSource; };
@@ -90,6 +92,8 @@ assert wayfinder.programs.opencode.skills == wayfinder.programs.claude-code.skil
 pkgs.runCommand "ai-skills" { } ''
   cmp ${source}/SKILL.md ${both.home-files}/.claude/skills/linear-issue/SKILL.md
   cmp ${source}/SKILL.md ${both.home-files}/.config/opencode/skills/linear-issue/SKILL.md
+  cmp ${flakeSource}/SKILL.md ${both.home-files}/.claude/skills/nix-flake-development/SKILL.md
+  cmp ${flakeSource}/SKILL.md ${both.home-files}/.config/opencode/skills/nix-flake-development/SKILL.md
   ${python}/bin/python3 -B - ${source}/SKILL.md <<'PY'
   from pathlib import Path
   import sys
