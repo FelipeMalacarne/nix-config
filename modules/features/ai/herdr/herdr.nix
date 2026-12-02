@@ -101,6 +101,7 @@ in
         runtimeInputs = [
           herdr
           pkgs.jq
+          pkgs.util-linux
           subagentView
         ];
         text = builtins.readFile ./config/subagent-pane.sh;
@@ -128,9 +129,11 @@ in
         install -Dm644 ${
           json.generate "hooks.json" {
             hooks = {
-              PostToolUse = map (group: group // { matcher = "^(EnterWorktree|ExitWorktree)$"; }) (
-                command (lib.getExe followWorktree)
-              );
+              PostToolUse =
+                map (group: group // { matcher = "^(EnterWorktree|ExitWorktree)$"; }) (
+                  command (lib.getExe followWorktree)
+                )
+                ++ command "${lib.getExe subagentPane} tool";
               SubagentStart = command "${lib.getExe subagentPane} start";
               SubagentStop = command "${lib.getExe subagentPane} stop";
             };
@@ -398,10 +401,12 @@ in
 
         # Subagent panes stay closed outside Herdr, and the viewer renders the
         # prompt, tool calls and results of a subagent transcript.
-        for event in SubagentStart SubagentStop; do
-          hook=$(${lib.getExe pkgs.jq} -er ".hooks.$event[0].hooks[0].command" $plugin/hooks/hooks.json)
+        ${lib.getExe pkgs.jq} -r '.hooks[][].hooks[].command | select(contains("subagent-pane"))' \
+          $plugin/hooks/hooks.json > subagent-hooks
+        [ "$(wc -l < subagent-hooks)" = 3 ]
+        while read -r hook; do
           HERDR_ENV= $hook <<<'{"agent_id":"a"}'
-        done
+        done < subagent-hooks
         cat > transcript.jsonl <<'EOF'
         {"type":"user","message":{"content":"run pwd"}}
         {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"pwd"}}]}}
