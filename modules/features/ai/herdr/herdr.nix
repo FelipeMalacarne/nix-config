@@ -101,7 +101,6 @@ in
         runtimeInputs = [
           herdr
           pkgs.jq
-          pkgs.util-linux
           subagentView
         ];
         text = builtins.readFile ./config/subagent-pane.sh;

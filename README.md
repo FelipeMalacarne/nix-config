@@ -75,9 +75,10 @@ displace it, then moves Claude's pane into a Herdr workspace for the worktree, r
 the idle shell Herdr opens there. `ExitWorktree` moves the pane back to the
 main checkout's workspace. Work Claude delegates to a worktree runs as a
 separate agent that `herdr agent start` launches in the root pane of a
-`herdr worktree create` workspace, not as a subagent. Each subagent still gets
-a read-only pane in a `subagents` tab of its parent's workspace, which shows
-its prompt, tool calls and results live and closes when it stops.
+`herdr worktree create` workspace, not as a subagent. A subagent that works on
+a path inside another Herdr worktree gets a read-only pane in that worktree's
+workspace, which shows its prompt, tool calls and results live and closes when
+it stops. Subagents never get panes in their parent's workspace.
 
 Platform profiles forward their Home Manager composition to the primary user
 through `home-manager.sharedModules`. Hosts select a platform profile once; additional Home Manager imports are for
