@@ -46,7 +46,7 @@
   home-manager.users.${config.my.user.name}.imports = with self.modules.homeManager; [
     # dev
     toolchain-cloud
-    toolchain-elixir
+    # toolchain-elixir
     toolchain-go
     toolchain-laravel
     toolchain-node
