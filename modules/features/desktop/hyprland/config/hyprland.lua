@@ -69,7 +69,7 @@ bind(key("TAB"), hl.dsp.focus({ workspace = "previous" }))
 bind(key("BRACKETRIGHT"), hl.dsp.focus({ workspace = "e+1" }))
 bind(key("BRACKETLEFT"), hl.dsp.focus({ workspace = "e-1" }))
 bind(key("SHIFT + PERIOD"), hl.dsp.window.move({ monitor = "+1" }))
-for i = 1, 9 do
+for _, i in ipairs(@WORKSPACE_NUMBERS@) do
 	bind(key(tostring(i)), hl.dsp.focus({ workspace = i }))
 	bind(key("SHIFT + " .. i), hl.dsp.window.move({ workspace = i }))
 end

@@ -103,18 +103,34 @@ in
         control = "Control";
         alt = "Mod1";
       };
-      applicationBindings = lib.mapAttrs' (
-        _: binding:
-        lib.nameValuePair (lib.concatStringsSep "+" (
-          [ "Mod4" ] ++ map (modifier: modifierNames.${modifier}) binding.modifiers ++ [ binding.key ]
-        )) "exec ${binding.command}"
-      ) config.my.desktop.applicationBindings;
-      topologyI3 = lib.concatMapStrings (
-        output:
-        lib.concatMapStrings (
-          workspace: "workspace ${workspace} output ${output.match.xrandrOutput}\n"
-        ) output.workspaces
-      ) (lib.attrValues config.my.desktop.monitors);
+      sharedBindings =
+        lib.mapAttrs' (
+          _: binding:
+          lib.nameValuePair (lib.concatStringsSep "+" (
+            [ "Mod4" ] ++ map (modifier: modifierNames.${modifier}) binding.modifiers ++ [ binding.key ]
+          )) "exec ${binding.command}"
+        ) config.my.desktop.applicationBindings
+        // workspaceBindings;
+      workspaceBindings = builtins.listToAttrs (
+        lib.concatMap (
+          number:
+          let
+            name = toString number;
+          in
+          [
+            (lib.nameValuePair "Mod4+${name}" "workspace number ${name}")
+            (lib.nameValuePair "Mod4+Shift+${name}" "move container to workspace number ${name}")
+          ]
+        ) config.my.desktop.workspaceNumbers
+      );
+      topologyI3 = lib.concatStrings (
+        lib.mapAttrsToList (
+          name: output:
+          lib.concatMapStrings (
+            workspace: "workspace ${workspace} output ${output.match.xrandrOutput}\n"
+          ) config.my.desktop.monitorWorkspaces.${name}
+        ) config.my.desktop.monitors
+      );
     in
     {
       config = {
@@ -143,7 +159,7 @@ in
               floating.modifier = mod;
 
               terminal = config.my.desktop.terminalCommand;
-              keybindings = applicationBindings // {
+              keybindings = sharedBindings // {
                 # Terminal is compositor-specific (Hyprland uses termHere).
                 "${mod}+Return" = "exec ${config.my.desktop.terminalCommand}";
 
@@ -181,28 +197,6 @@ in
                 # Scratchpad (mirrors Hyprland special:scratch)
                 "${mod}+s" = "scratchpad show";
                 "${mod}+Shift+s" = "move scratchpad";
-
-                # Workspace switching
-                "${mod}+1" = "workspace number 1";
-                "${mod}+2" = "workspace number 2";
-                "${mod}+3" = "workspace number 3";
-                "${mod}+4" = "workspace number 4";
-                "${mod}+5" = "workspace number 5";
-                "${mod}+6" = "workspace number 6";
-                "${mod}+7" = "workspace number 7";
-                "${mod}+8" = "workspace number 8";
-                "${mod}+9" = "workspace number 9";
-
-                # Move container to workspace
-                "${mod}+Shift+1" = "move container to workspace number 1";
-                "${mod}+Shift+2" = "move container to workspace number 2";
-                "${mod}+Shift+3" = "move container to workspace number 3";
-                "${mod}+Shift+4" = "move container to workspace number 4";
-                "${mod}+Shift+5" = "move container to workspace number 5";
-                "${mod}+Shift+6" = "move container to workspace number 6";
-                "${mod}+Shift+7" = "move container to workspace number 7";
-                "${mod}+Shift+8" = "move container to workspace number 8";
-                "${mod}+Shift+9" = "move container to workspace number 9";
 
                 # Screenshots (X11: flameshot replaces Wayland grimblast)
                 "Print" = "exec ${flameshotFull}";

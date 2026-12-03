@@ -37,7 +37,7 @@ let
       '';
     }
   );
-  workspaceNames = map toString (lib.range 1 9);
+  workspaceNames = map toString config.my.desktop.workspaceNumbers;
   workspaceBindings = builtins.listToAttrs (
     lib.concatMap (name: [
       # --name selects by name; a bare number is a per-output position.
@@ -90,7 +90,7 @@ let
       )) (spawn binding.command)
     ) (lib.attrValues config.my.desktop.applicationBindings)
   );
-  monitors = lib.attrValues config.my.desktop.monitors;
+  monitors = config.my.desktop.monitors;
   colors = config.lib.stylix.colors.withHashtag;
 in
 {
@@ -158,8 +158,11 @@ in
           };
         };
         output = builtins.listToAttrs (
-          map (
-            monitor:
+          lib.mapAttrsToList (
+            name: monitor:
+            let
+              workspaces = config.my.desktop.monitorWorkspaces.${name};
+            in
             lib.nameValuePair monitor.match.waylandDescription (
               {
                 mode = "${toString monitor.mode.width}x${toString monitor.mode.height}@${toString monitor.mode.refresh}";
@@ -171,13 +174,11 @@ in
                 transform = if monitor.rotation == 0 then "normal" else toString monitor.rotation;
                 focus_at_startup = monitor.role == "primary";
               }
-              // lib.optionalAttrs (monitor.workspaces != [ ]) {
-                inherit (monitor) workspaces;
-              }
+              // lib.optionalAttrs (workspaces != [ ]) { inherit workspaces; }
             )
           ) monitors
         );
-        workspace = lib.optionals (monitors == [ ]) (map (name: { inherit name; }) workspaceNames);
+        workspace = lib.optionals (monitors == { }) (map (name: { inherit name; }) workspaceNames);
         keybinds = {
           "Mod+Return" = spawn config.my.desktop.terminalCommand;
           "Mod+W" = once "window-close";

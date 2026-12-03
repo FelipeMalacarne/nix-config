@@ -223,7 +223,21 @@ existing modes, refresh rates and positions preserved.
 
 Monitor requirements follow the selected sessions: Wayland-only hosts need no
 XRandR connector and may use HiDPI scaling; i3 selections still require their
-XRandR identity and scale 1. Desktop application bindings and Dolphin share
+XRandR identity and scale 1.
+
+Zaros declares its named workspaces under each `my.desktop.monitors` entry in
+`hosts/zaros/desktop.nix`. Hyprland, Umbriel and i3 use the workspace number for
+their native workspace ID and for the shortcuts. Mod+number focuses a workspace,
+and Mod+Shift+number moves the current window there. The primary monitor has
+Browser, Editor, Agents, Games and Utility. The secondary has Chat, Media,
+Status and Spare.
+
+The host also declares shared launcher shortcuts in Home Manager under
+`my.desktop.launchers`. Mod+Shift+A opens the Herdr desktop entry in the
+configured terminal. Mod+Shift+D opens the Discord web app through its existing
+desktop entry.
+
+Desktop application bindings and Dolphin share
 `my.desktop.terminalCommand` and `my.desktop.terminalDesktopId`; override both
 together when selecting a different compatible terminal.
 

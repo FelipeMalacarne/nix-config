@@ -81,6 +81,9 @@ in
         "@PLAYERCTL@" = playerctl;
         "@WPCTL@" = wpctl;
         "@TERM_HERE@" = "${termHere}";
+        "@WORKSPACE_NUMBERS@" = "{ ${
+          lib.concatMapStringsSep ", " toString config.my.desktop.workspaceNumbers
+        } }";
       };
       luaConfig =
         builtins.replaceStrings (builtins.attrNames commandPaths) (builtins.attrValues commandPaths)
@@ -104,21 +107,23 @@ in
           ", transform = 3"
         else
           "";
-      topologyLua = lib.concatMapStringsSep "\n" (
-        output:
-        let
-          waylandOutput = "desc:${output.match.waylandDescription}";
-          mode = "${toString output.mode.width}x${toString output.mode.height}@${toString output.mode.refresh}";
-          position = "${toString output.position.x}x${toString output.position.y}";
-        in
-        ''
-          hl.monitor({ output = ${builtins.toJSON waylandOutput}, mode = ${builtins.toJSON mode}, position = ${builtins.toJSON position}, scale = ${toString output.scale}${rotationTransform output.rotation} })
-          ${lib.concatMapStringsSep "\n" (
-            workspace:
-            "hl.workspace_rule({ workspace = ${builtins.toJSON workspace}, monitor = ${builtins.toJSON waylandOutput} })"
-          ) output.workspaces}
-        ''
-      ) (lib.attrValues config.my.desktop.monitors);
+      topologyLua = lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (
+          name: output:
+          let
+            waylandOutput = "desc:${output.match.waylandDescription}";
+            mode = "${toString output.mode.width}x${toString output.mode.height}@${toString output.mode.refresh}";
+            position = "${toString output.position.x}x${toString output.position.y}";
+          in
+          ''
+            hl.monitor({ output = ${builtins.toJSON waylandOutput}, mode = ${builtins.toJSON mode}, position = ${builtins.toJSON position}, scale = ${toString output.scale}${rotationTransform output.rotation} })
+            ${lib.concatMapStringsSep "\n" (
+              workspace:
+              "hl.workspace_rule({ workspace = ${builtins.toJSON workspace}, monitor = ${builtins.toJSON waylandOutput} })"
+            ) config.my.desktop.monitorWorkspaces.${name}}
+          ''
+        ) config.my.desktop.monitors
+      );
     in
     {
       config = {

@@ -13,7 +13,7 @@
 let
   inherit (self.modules) nixos;
   home = c: c.home-manager.users.${c.my.user.name};
-  # Share the greeter and monitor facts with zaros. Each fixture's session
+  # Share the greeter and topology with zaros. Each fixture's session
   # default comes from the sessions it imports or an explicit choice.
   mkDesktop =
     modules:
@@ -137,12 +137,34 @@ let
   );
   waylandSddm = mkDesktop (topology [ "hyprland" ] { main = waylandMonitor; } ++ withoutGreeter);
   terminalOverride = desktopWith [
+    {
+      my.desktop.monitors = lib.mkForce (
+        lib.mapAttrs (
+          name: monitor:
+          monitor
+          // {
+            workspaces = if name == "main" then { agents = 3; } else { chat = 6; };
+          }
+        ) zaros.my.desktop.monitors
+      );
+    }
     (
       { config, ... }:
       {
-        home-manager.users.${config.my.user.name}.my.desktop = {
-          terminalCommand = "/example/bin/terminal";
-          terminalDesktopId = "example-terminal.desktop";
+        home-manager.users.${config.my.user.name} = {
+          my.desktop = {
+            terminalCommand = "/example/bin/terminal";
+            terminalDesktopId = "example-terminal.desktop";
+            launchers.example = {
+              desktopId = "example.desktop";
+              key = "a";
+              modifiers = [ "shift" ];
+            };
+          };
+          xdg.desktopEntries.example = {
+            name = "Example";
+            exec = "/example/bin/application";
+          };
         };
       }
     )
@@ -268,6 +290,38 @@ in
         && !(mixedX11Topology.services.displayManager.noctalia-greeter.settings.output ? width)
         && !(mixedX11Topology.services.displayManager.noctalia-greeter.settings.output ? height);
       message = "Login managers must use native output defaults when their backend's monitor identity is unavailable";
+    }
+    {
+      assertion =
+        valid terminalOverride
+        && terminalHome.programs.umbriel.settings.keybinds."Mod+3" == "workspace-switch --name 3"
+        && !(terminalHome.programs.umbriel.settings.keybinds ? "Mod+1")
+        &&
+          terminalHome.programs.umbriel.settings.output.${zaros.my.desktop.monitors.main.match.waylandDescription}.workspaces
+          == [
+            "3"
+          ]
+        && lib.hasInfix "ipairs({ 3, 6 })" terminalHome.wayland.windowManager.hyprland.extraLuaFiles.main.content
+        &&
+          terminalHome.xsession.windowManager.i3.config.keybindings."Mod4+Shift+6"
+          == "move container to workspace number 6"
+        && !(terminalHome.xsession.windowManager.i3.config.keybindings ? "Mod4+1")
+        && lib.hasInfix "workspace 6 output ${zaros.my.desktop.monitors.secondary.match.xrandrOutput}" terminalHome.xsession.windowManager.i3.extraConfig;
+      message = "Named workspaces must drive numeric shortcuts and monitor assignments in all compositor configs.";
+    }
+    {
+      assertion =
+        lib.hasSuffix "/gtk-launch example.desktop" terminalHome.my.desktop.applicationBindings.example.command
+        &&
+          lib.hasSuffix "gtk-launch example.desktop"
+            terminalHome.programs.umbriel.settings.keybinds."Mod+SHIFT+A".action
+        && lib.hasInfix ''hl.bind("SUPER + SHIFT + A"'' terminalHome.wayland.windowManager.hyprland.extraLuaFiles.sharedBindings.content
+        &&
+          lib.hasSuffix "gtk-launch example.desktop"
+            terminalHome.xsession.windowManager.i3.config.keybindings."Mod4+Shift+a"
+        && lib.hasInfix " -e " zarosHome.xdg.desktopEntries.herdr.exec
+        && lib.hasSuffix "gtk-launch webapp-discord.desktop" zarosHome.my.desktop.applicationBindings.discord.command;
+      message = "Desktop launcher shortcuts must open the configured desktop entries in all compositor configs.";
     }
     {
       assertion =

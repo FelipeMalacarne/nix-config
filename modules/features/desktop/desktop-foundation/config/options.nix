@@ -19,7 +19,22 @@ let
       lib.optional wayland monitor.match.waylandDescription ++ lib.optional x11 monitor.match.xrandrOutput
     ) monitorList
   );
-  workspaces = lib.concatMap (monitor: monitor.workspaces) monitorList;
+  namedWorkspaces = map (monitor: monitor.workspaces) (
+    lib.filter (monitor: builtins.isAttrs monitor.workspaces) monitorList
+  );
+  workspaceNames = lib.concatMap lib.attrNames namedWorkspaces;
+  workspaceNumbers = lib.concatMap lib.attrValues namedWorkspaces;
+  hasLegacyAssignments = lib.any (
+    monitor: builtins.isList monitor.workspaces && monitor.workspaces != [ ]
+  ) monitorList;
+  monitorWorkspaces = lib.mapAttrs (
+    _: monitor:
+    if builtins.isAttrs monitor.workspaces then
+      map toString (lib.sort builtins.lessThan (lib.attrValues monitor.workspaces))
+    else
+      monitor.workspaces
+  ) monitors;
+  assignedWorkspaces = lib.concatLists (lib.attrValues monitorWorkspaces);
 in
 {
   options.my.desktop.sessions = lib.mkOption {
@@ -45,6 +60,24 @@ in
     type = lib.types.str;
     default = "none";
     description = "Registered desktop shell provider name, or none; each shell aspect sets its own.";
+  };
+
+  options.my.desktop.workspaceNumbers = lib.mkOption {
+    type = lib.types.listOf lib.types.int;
+    readOnly = true;
+    internal = true;
+    default =
+      if workspaceNumbers == [ ] || hasLegacyAssignments then
+        lib.range 1 9
+      else
+        lib.sort builtins.lessThan workspaceNumbers;
+  };
+
+  options.my.desktop.monitorWorkspaces = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+    readOnly = true;
+    internal = true;
+    default = monitorWorkspaces;
   };
 
   options.my.desktop.monitors = lib.mkOption {
@@ -106,8 +139,11 @@ in
             default = 1;
           };
           workspaces = lib.mkOption {
-            type = lib.types.listOf lib.types.str;
+            type = lib.types.either (lib.types.attrsOf (lib.types.ints.between 1 9)) (
+              lib.types.listOf lib.types.str
+            );
             default = [ ];
+            description = "Named workspaces and their shortcut numbers, or a list of native workspace IDs.";
           };
         };
       }
@@ -144,8 +180,12 @@ in
       message = "my.desktop monitor identifiers must be unique";
     }
     {
-      assertion = lib.length (lib.unique workspaces) == lib.length workspaces;
-      message = "my.desktop monitor workspaces must be unique";
+      assertion = lib.length (lib.unique assignedWorkspaces) == lib.length assignedWorkspaces;
+      message = "my.desktop workspace IDs must be unique across monitors.";
+    }
+    {
+      assertion = lib.length (lib.unique workspaceNames) == lib.length workspaceNames;
+      message = "my.desktop workspace names must be unique across monitors.";
     }
     {
       assertion = !x11 || lib.all (monitor: monitor.scale == 1) monitorList;
