@@ -13,9 +13,9 @@ compose reusable profiles and features without duplicating policy.
 | `saradomin-vm` | NixOS, x86_64 | Server VM variant |
 | `macbook` | nix-darwin, Apple Silicon | Development laptop |
 
-Zaros defaults to **Hyprland (UWSM-managed) + Noctalia**, with **Noctalia Greeter**
-for login. It also imports the experimental Umbriel session. i3/Xorg and the
-Caelestia shell stay in the repository, and zaros does not import them.
+Zaros defaults to **Umbriel + Noctalia**, with **Noctalia Greeter** for login.
+Hyprland (UWSM-managed) is also available at login. i3/Xorg and the Caelestia shell
+stay available as optional imports.
 
 To see what a host installs, run `make inventory HOST=zaros`. To see every
 feature and the hosts that import it, run `make catalog`.
@@ -28,9 +28,17 @@ Saradomin's DNS architecture and router setup are documented in
 The dependency direction is **host -> profile -> feature -> upstream module**.
 Hosts own machine facts and explicitly import profiles and selected features;
 profiles compose features and policy; features must not depend on profiles or
-hosts. `hosts/` contains the four concrete host directories. In each, `default.nix` is the import manifest (profiles and feature
-imports grouped by topic) and `settings.nix` holds host facts and per-host
-settings.
+hosts. In each host directory, `default.nix` imports local files, profiles and
+features. Start in `settings.nix` for the hostname, state version and other
+general settings. Use a local topic file when related settings are easier to
+edit together.
+
+| Host | Local settings files |
+|---|---|
+| `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths |
+| `macbook` | `desktop.nix` for Firefox profiles and the shortcut to the personal profile |
+| `saradomin` | `network.nix` for DNS and cluster access, `storage.nix` for media and download directories |
+
 `modules/flake/configurations.nix` explicitly constructs the NixOS and
 nix-darwin configuration outputs from those hosts.
 
@@ -165,7 +173,7 @@ headless runtime and the steps to enable it.
 A host selects a desktop session by importing its aspect: `hyprland`, `umbriel`
 or `i3`. Each imported session adds itself to `my.desktop.sessions`, and
 `my.desktop.defaultSession` must be one of them. Zaros imports `hyprland` and
-`umbriel` with default `"hyprland"`. Each compositor maps that default to its native login
+`umbriel` with default `"umbriel"`. Each compositor maps that default to its native login
 identifier: `umbriel`, `hyprland-uwsm`, or `none+i3`.
 
 A host selects a shell by importing `noctalia` or `caelestia`. The imported shell

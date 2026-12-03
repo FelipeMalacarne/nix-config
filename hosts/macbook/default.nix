@@ -2,6 +2,7 @@
 {
   imports = with self.modules.darwin; [
     ./settings.nix
+    ./desktop.nix
     # profiles
     base
     development

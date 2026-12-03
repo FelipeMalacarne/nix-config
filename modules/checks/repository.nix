@@ -63,7 +63,7 @@ let
     lib.attrNames (self.nixosConfigurations or { }) ++ lib.attrNames (self.darwinConfigurations or { });
 
   # A host's default.nix is a manifest: only `imports`, plus per-user Home
-  # Manager `imports`. Host facts and settings belong in settings.nix. The
+  # Manager `imports`. Host settings belong in separately imported files. The
   # file is evaluated with stub module arguments, and only its keys are read.
   hostManifest =
     host:
@@ -135,7 +135,7 @@ in
         }
         {
           assertion = manifestViolations == [ ];
-          message = "Host default.nix files must define only imports; move settings to settings.nix: ${toString manifestViolations}.";
+          message = "Host default.nix files must define only imports. Move settings to a local settings file. Violations: ${toString manifestViolations}.";
         }
         {
           assertion = !builtins.pathExists ../hosts;

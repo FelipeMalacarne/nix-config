@@ -13,8 +13,8 @@
 let
   inherit (self.modules) nixos;
   home = c: c.home-manager.users.${c.my.user.name};
-  # Variants differ only in which aspects they import. The greeter and the
-  # monitor facts come from the same sources as zaros.
+  # Share the greeter and monitor facts with zaros. Each fixture's session
+  # default comes from the sessions it imports or an explicit choice.
   mkDesktop =
     modules:
     mkFeatureConfig (
@@ -22,8 +22,8 @@ let
         nixos.base
         nixos.desktop
         nixos.noctalia-greeter
-        ../../../../../hosts/zaros/desktop.nix
         {
+          my.desktop.monitors = zaros.my.desktop.monitors;
           fileSystems."/" = {
             device = "none";
             fsType = "tmpfs";
@@ -46,8 +46,8 @@ let
       "umbriel"
     ]
     ++ [ nixos.noctalia ];
-  desktopWith = extra: mkDesktop (everything ++ extra);
-  full = mkDesktop everything;
+  desktopWith = extra: mkDesktop (everything ++ [ (defaultTo "umbriel") ] ++ extra);
+  full = desktopWith [ ];
   umbrielOnly = mkDesktop [
     nixos.umbriel
     nixos.noctalia
@@ -427,7 +427,10 @@ in
     }
     {
       assertion = lib.all rejected [
-        [ nixos.umbriel ]
+        [
+          nixos.umbriel
+          (defaultTo "hyprland")
+        ]
         [ ]
         (topology [ "i3" ] {
           main = x11Monitor // {

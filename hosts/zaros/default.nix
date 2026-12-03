@@ -3,6 +3,9 @@
   imports = with self.modules.nixos; [
     ./hardware.nix
     ./settings.nix
+    ./desktop.nix
+    ./power.nix
+    ./backups.nix
     # profiles
     base
     desktop
@@ -22,7 +25,6 @@
     umbriel
     noctalia
     noctalia-greeter
-    ./desktop.nix
     # apps
     chronicle-agent
     recording

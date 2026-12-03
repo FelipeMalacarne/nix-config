@@ -4,6 +4,8 @@
     ./disk.nix
     ./hardware.nix
     ./settings.nix
+    ./network.nix
+    ./storage.nix
     # profiles
     server
     ai
