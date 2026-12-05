@@ -69,6 +69,9 @@ credentials are never embedded in Nix configuration or the store. Run
 `gh auth login --hostname github.com` in a private terminal if needed. Existing
 GitHub/organization permissions still apply; no extra scopes are granted by this
 configuration. Codex and GitHub Copilot CLI remain package-only selections.
+Zaros also imports `grafana-mcp`, which connects to
+`https://grafana-mcp.ftm.dev.br/mcp` and authorizes through the same `/mcp`
+OAuth flow as Linear.
 
 The `ai` profile also imports Herdr. It publishes its skill and a global rule
 to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`), the rule has

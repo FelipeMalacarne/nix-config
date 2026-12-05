@@ -189,9 +189,9 @@ Preserve these rules:
 ## AI clients and memory
 
 - OpenCode and Claude Code import the shared `playwright-mcp`, `linear-mcp` and
-  `github-mcp` Home Manager aspects and consume the native MCP registry. Never
-  embed credentials in Nix or the store: Linear uses its official remote
-  endpoint with client-managed OAuth; GitHub uses the official local server with
+  `github-mcp` Home Manager aspects and consume the native MCP registry; zaros
+  also selects `grafana-mcp`. Never embed credentials in Nix or the store:
+  Linear and Grafana use remote endpoints with client-managed OAuth; GitHub uses the official local server with
   a token from `gh` at runtime. Codex and Copilot CLI remain package-only;
   client-specific settings and plugins stay in their client features.
 - OpenCode is CLI-only and tracks the upstream `production` branch through

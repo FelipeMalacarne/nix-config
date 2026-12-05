@@ -54,6 +54,7 @@
     toolchain-node
     toolchain-python
     # ai
+    grafana-mcp
     linear-context-skill
     domain-modeling-skill
     orca

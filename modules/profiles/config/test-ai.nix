@@ -18,6 +18,7 @@ let
   claudeGateway = evaluate [ self.modules.homeManager.claude-gateway ];
   claudeRender = evaluate [
     self.modules.homeManager.claude-code
+    self.modules.homeManager.grafana-mcp
     {
       # Exercise Home Manager's real wrapper/plugin generation without logging in.
       programs.claude-code.package = lib.mkForce (
@@ -127,8 +128,9 @@ pkgs.runCommand "ai-profile" { nativeBuildInputs = [ pkgs.jq ]; } ''
   readarray -t args < <(${claudeRender.programs.claude-code.finalPackage}/bin/claude)
   test "''${args[0]}" = --plugin-dir
   jq -e --arg launcher ${lib.escapeShellArg claudeOnly.programs.mcp.servers.github.command} '
-    (.mcpServers | keys) == ["github", "linear", "playwright"] and
+    (.mcpServers | keys) == ["github", "grafana", "linear", "playwright"] and
     .mcpServers.github == {type: "stdio", command: $launcher} and
+    .mcpServers.grafana == {type: "http", url: "https://grafana-mcp.ftm.dev.br/mcp"} and
     .mcpServers.linear == {type: "http", url: "https://mcp.linear.app/mcp"}
   ' "''${args[1]}/.mcp.json" > /dev/null
   touch "$out"
