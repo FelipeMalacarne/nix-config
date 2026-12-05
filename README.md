@@ -72,7 +72,9 @@ GitHub/organization permissions still apply; no extra scopes are granted by this
 configuration. Codex and GitHub Copilot CLI remain package-only selections.
 Zaros also imports `grafana-mcp`, which connects to
 `https://grafana-mcp.ftm.dev.br/mcp` and authorizes through the same `/mcp`
-OAuth flow as Linear.
+OAuth flow as Linear. A user-scope `grafana` server in `~/.claude.json` hides
+the managed one in Claude Code; remove it with `claude mcp remove grafana -s user`,
+then authorize `plugin:hm:grafana`.
 
 The `ai` profile also imports Herdr. It publishes its skill and a global rule
 to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`), the rule has

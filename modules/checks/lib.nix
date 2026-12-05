@@ -4,7 +4,7 @@
   perSystem =
     { lib, pkgs, ... }:
     {
-      _module.args = {
+      _module.args = rec {
         # Synthetic NixOS configurations; see ./config/fixtures.nix.
         fixtures = import ./config/fixtures.nix { inherit inputs self; };
 
@@ -37,6 +37,36 @@
             pkgs.runCommand name { } "touch $out"
           else
             throw "${name} failed:\n${lib.concatMapStringsSep "\n" (check: "- ${check.message}") failed}";
+
+        # Checks an aspect that registers one remote MCP server, authorized by
+        # the client's own OAuth flow, in the shared registry.
+        mkRemoteMcpCheck =
+          server: url:
+          let
+            absent = evalHome [ ];
+            selected = evalHome [ self.modules.homeManager."${server}-mcp" ];
+            entry = selected.programs.mcp.servers.${server};
+          in
+          mkAssertCheck "${server}-mcp" [
+            {
+              assertion = !(absent.programs.mcp.servers ? ${server});
+              message = "The ${server} MCP server must not be registered without importing its aspect.";
+            }
+            {
+              assertion =
+                selected.programs.mcp.enable && builtins.attrNames selected.programs.mcp.servers == [ server ];
+              message = "Importing ${server}-mcp must register only the ${server} server in the shared MCP registry.";
+            }
+            {
+              assertion = entry.url == url && entry.command == null && entry.headers == { };
+              message = "${server} must use its remote endpoint with client-managed OAuth, no local command or static headers.";
+            }
+            {
+              assertion =
+                !(selected.programs.opencode.enable or false) && !(selected.programs.claude-code.enable or false);
+              message = "The MCP aspect must not enable any client by itself.";
+            }
+          ];
       };
     };
 }
