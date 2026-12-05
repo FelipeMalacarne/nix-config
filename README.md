@@ -88,6 +88,12 @@ a path inside another Herdr worktree gets a read-only pane in that worktree's
 workspace, which shows its prompt, tool calls and results live and closes when
 it stops. Subagents never get panes in their parent's workspace.
 
+Zaros also imports Orca. With Claude Code enabled, it publishes a global rule
+for sessions inside Orca (`ORCA_TERMINAL_HANDLE` set): Orca owns worktrees, the
+agent that opens a pull request owns it until it is ready to merge, and merges
+it only after another agent verifies it independently. The Herdr rule and
+hooks still apply inside Herdr.
+
 Platform profiles forward their Home Manager composition to the primary user
 through `home-manager.sharedModules`. Hosts select a platform profile once; additional Home Manager imports are for
 independently selected user-only features, not a second copy of the profile.

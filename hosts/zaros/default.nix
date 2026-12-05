@@ -56,11 +56,11 @@
     # ai
     linear-context-skill
     domain-modeling-skill
+    orca
     # apps
     artcraft
     chronicle
     office
-    orca
     webapps
     webos-dev-manager
     torrent
