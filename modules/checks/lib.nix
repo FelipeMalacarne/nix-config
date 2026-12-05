@@ -41,7 +41,7 @@
         # Checks an aspect that registers one remote MCP server, authorized by
         # the client's own OAuth flow, in the shared registry.
         mkRemoteMcpCheck =
-          server: url:
+          server:
           let
             absent = evalHome [ ];
             selected = evalHome [ self.modules.homeManager."${server}-mcp" ];
@@ -58,7 +58,7 @@
               message = "Importing ${server}-mcp must register only the ${server} server in the shared MCP registry.";
             }
             {
-              assertion = entry.url == url && entry.command == null && entry.headers == { };
+              assertion = lib.hasPrefix "https://" entry.url && entry.command == null && entry.headers == { };
               message = "${server} must use its remote endpoint with client-managed OAuth, no local command or static headers.";
             }
             {

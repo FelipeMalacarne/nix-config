@@ -148,8 +148,10 @@ behavior when composing them.
 - Feature checks live beside their feature and evaluate synthetic fixtures. Use
   the perSystem arguments from `modules/checks/lib.nix`: `fixtures` (NixOS
   fixtures from `modules/checks/config/fixtures.nix`), `evalHome` (Home Manager
-  modules for a throwaway user) and `mkAssertCheck name [ { assertion; message; } ]`,
-  which reports every failure at once. Do not write new per-test harnesses or
+  modules for a throwaway user),
+  `mkAssertCheck name [ { assertion; message; } ]`, which reports every failure
+  at once, and `mkRemoteMcpCheck server` for aspects that register one remote
+  MCP server. Do not write new per-test harnesses or
   `assert … runCommand` chains.
 - Concrete host expectations belong in `modules/checks/host-policy.nix`. Encode
   rules (servers stay headless, GPU workloads stay off servers, summaries use the

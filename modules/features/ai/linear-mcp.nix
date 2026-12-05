@@ -1,17 +1,14 @@
-let
-  url = "https://mcp.linear.app/mcp";
-in
 {
   flake.modules.homeManager.linear-mcp = {
     programs.mcp = {
       enable = true;
-      servers.linear.url = url;
+      servers.linear.url = "https://mcp.linear.app/mcp";
     };
   };
 
   perSystem =
     { mkRemoteMcpCheck, ... }:
     {
-      checks.linear-mcp = mkRemoteMcpCheck "linear" url;
+      checks.linear-mcp = mkRemoteMcpCheck "linear";
     };
 }
