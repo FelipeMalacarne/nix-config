@@ -23,7 +23,9 @@ in
       rules = worktreeRule: ''
         # Herdr
 
-        When `HERDR_ENV` is `1`, this session runs inside a Herdr pane.
+        When `HERDR_ENV` is `1` and `ORCA_TERMINAL_HANDLE` is not set, this
+        session runs inside a Herdr pane and this rule applies. Inside Orca,
+        the Orca rule replaces it.
 
         ${worktreeRule}
         - Run processes that must outlive the turn, such as dev servers and
@@ -64,16 +66,22 @@ in
           the worktree with `herdr worktree remove --workspace <id>`, which
           also closes the agent, once its branch is pushed or abandoned.'';
       # Claude's WorktreeCreate hook skips worktrees made through Bash, so the
-      # rule is enforced on the Bash call instead.
+      # rule is enforced on the Bash call instead. Inside Orca the Orca rule
+      # forbids EnterWorktree, so the reason points to an Orca worker.
       worktreeGuard = pkgs.writeShellScript "herdr-worktree-guard" ''
         [ "''${HERDR_ENV:-}" = 1 ] || exit 0
         ${lib.getExe pkgs.jq} -r '.tool_input.command // ""' |
           ${lib.getExe pkgs.gnugrep} -Eq '\bgit\b.*\bworktree[[:space:]]+add\b' || exit 0
-        ${lib.getExe pkgs.jq} -n '{
+        if [ -n "''${ORCA_TERMINAL_HANDLE:-}" ]; then
+          reason='Inside Orca, get a worktree from an Orca worker (`orca orchestration worker-start`) instead of `git worktree add`.'
+        else
+          reason='Inside Herdr, work in worktrees through the EnterWorktree tool instead of `git worktree add`.'
+        fi
+        ${lib.getExe pkgs.jq} -n --arg reason "$reason" '{
           hookSpecificOutput: {
             hookEventName: "PreToolUse",
             permissionDecision: "deny",
-            permissionDecisionReason: "Inside Herdr, work in worktrees through the EnterWorktree tool instead of `git worktree add`."
+            permissionDecisionReason: $reason
           }
         }'
       '';
@@ -378,10 +386,17 @@ in
 
         guard() {
           printf '{"tool_input":{"command":"%s"}}' "$2" |
-            HERDR_ENV=$1 bash $HOME/.claude/hooks/herdr-worktree-guard.sh
+            HERDR_ENV=$1 ORCA_TERMINAL_HANDLE=''${3:-} bash $HOME/.claude/hooks/herdr-worktree-guard.sh
         }
         guard 1 'git worktree add ../x -b x' |
-          ${lib.getExe pkgs.jq} -e '.hookSpecificOutput.permissionDecision == "deny"'
+          ${lib.getExe pkgs.jq} -e '.hookSpecificOutput | .permissionDecision == "deny"
+            and (.permissionDecisionReason | contains("EnterWorktree"))'
+        # Inside Orca the guard still denies, but points to an Orca worker.
+        guard 1 'git worktree add ../x -b x' term_x |
+          ${lib.getExe pkgs.jq} -e '.hookSpecificOutput | .permissionDecision == "deny"
+            and (.permissionDecisionReason | contains("orca orchestration worker-start"))
+            and (.permissionDecisionReason | contains("EnterWorktree") | not)'
+        [ -z "$(guard "" 'git worktree add ../x -b x' term_x)" ]
         guard 1 'git -C /repo worktree add /tmp/x' |
           ${lib.getExe pkgs.jq} -e '.hookSpecificOutput.permissionDecision == "deny"'
         [ -z "$(guard 1 'git worktree list')" ]

@@ -54,13 +54,14 @@
     toolchain-node
     toolchain-python
     # ai
+    grafana-mcp
     linear-context-skill
-    wayfinder-skills
+    domain-modeling-skill
+    orca
     # apps
     artcraft
     chronicle
     office
-    orca
     webapps
     webos-dev-manager
     torrent

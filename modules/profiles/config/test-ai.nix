@@ -38,14 +38,11 @@ let
   server = self.nixosConfigurations.saradomin.config;
   home = host: host.home-manager.users.${host.my.user.name};
   workstation =
-    host: opencode:
+    host:
     let
       client = home host;
     in
-    client.programs.opencode.enable
-    && client.programs.opencode.package == opencode
-    && !(builtins.elem "opencode-desktop" (packageNames client))
-    && client.programs.claude-code.enable
+    client.programs.claude-code.enable
     &&
       client.programs.claude-code.package
       == inputs.nix-claude-code.packages.${host.nixpkgs.hostPlatform.system}.latest
@@ -64,8 +61,9 @@ assert !(development.programs.herdr.enable or false);
 assert !(development.programs.mcp.servers ? github);
 assert !(development.programs.mcp.servers ? linear);
 assert lib.all (name: !(builtins.elem name (packageNames development))) codingClis;
-assert ai.programs.opencode.enable && ai.programs.claude-code.enable;
-assert lib.all (name: builtins.elem name (packageNames ai)) codingClis;
+assert ai.programs.claude-code.enable && !(ai.programs.opencode.enable or false);
+assert builtins.elem (lib.getName pkgs.codex) (packageNames ai);
+assert !(builtins.elem (lib.getName pkgs.github-copilot-cli) (packageNames ai));
 assert ai.programs.claude-code.settings.enabledPlugins."gopls-lsp@claude-plugins-official";
 assert
   ai.home.file."${ai.programs.claude-code.configDir}/settings.json".target
@@ -100,20 +98,14 @@ assert lib.all
 assert
   claudeOnly.programs.claude-code.skills.ai-client-troubleshooting
   == opencodeOnly.programs.opencode.skills.ai-client-troubleshooting;
-assert
-  ai.programs.claude-code.skills.ai-client-troubleshooting
-  == ai.programs.opencode.skills.ai-client-troubleshooting;
-assert ai.programs.claude-code.skills.herdr == ai.programs.opencode.skills.herdr;
+assert ai.programs.claude-code.skills ? ai-client-troubleshooting;
+assert ai.programs.claude-code.skills ? herdr;
 assert !(ai.programs.claude-code.skills ? linear-issue);
 assert !(ai.programs.opencode.skills ? linear-issue);
-assert
-  (home mac).programs.claude-code.skills.linear-issue == (home mac)
-  .programs.opencode.skills.linear-issue;
+assert (home mac).programs.claude-code.skills ? linear-issue;
 assert !((home zaros).programs.claude-code.skills ? linear-issue);
 assert !((home zaros).programs.opencode.skills ? linear-issue);
-assert
-  workstation mac self.packages.aarch64-darwin.opencode
-  && workstation zaros self.packages.x86_64-linux.opencode;
+assert workstation mac && workstation zaros;
 assert !((home zaros).programs.hermes-agent.enable or false);
 assert !((home mac).programs.hermes-agent.enable or false);
 assert !((home server).programs.opencode.enable or false);

@@ -949,11 +949,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796045406,
-        "narHash": "sha256-cW1u4qaWjInlArCO3UL7XfEBSILXt2OWEIY7sI7XgOs=",
+        "lastModified": 1796456325,
+        "narHash": "sha256-9iP5gRFomUBzMjRCVTqJ52voKABtkG8n+ZVEIlJroGU=",
         "owner": "FelipeMalacarne",
         "repo": "orca-flake",
-        "rev": "3c43d404b0eab0a7b5f2d26335faae82a8ece8fd",
+        "rev": "0422da370016e5c666b84e446a6ab830a8487c82",
         "type": "github"
       },
       "original": {

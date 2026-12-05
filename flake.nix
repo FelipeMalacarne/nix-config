@@ -26,7 +26,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Matt Pocock's skills; only the ones wayfinder needs are published.
+    # Matt Pocock's skills; only domain-modeling is published.
     mattpocock-skills = {
       url = "github:mattpocock/skills";
       flake = false;

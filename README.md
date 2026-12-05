@@ -52,7 +52,8 @@ compositions. `base` provides shared policy without optional system integrations
 `desktop` provides the desktop foundation and shared graphical applications,
 and selects no session, shell or login manager;
 `development` provides the programming workbench and Kubernetes tools without
-selecting AI clients or language toolchains. `ai` composes OpenCode, Claude Code, Codex and GitHub Copilot CLI;
+selecting AI clients or language toolchains. `ai` composes Claude Code, Codex
+and Herdr; OpenCode and GitHub Copilot CLI stay importable but unselected;
 macbook and zaros explicitly import that platform
 profile, which forwards its Home Manager composition. Hermes remains an optional
 host selection, and ai-usagebar is not included. `server` provides headless
@@ -69,13 +70,20 @@ credentials are never embedded in Nix configuration or the store. Run
 `gh auth login --hostname github.com` in a private terminal if needed. Existing
 GitHub/organization permissions still apply; no extra scopes are granted by this
 configuration. Codex and GitHub Copilot CLI remain package-only selections.
+Zaros also imports `grafana-mcp`, which connects to
+`https://grafana-mcp.ftm.dev.br/mcp` and authorizes through the same `/mcp`
+OAuth flow as Linear. A user-scope `grafana` server in `~/.claude.json` hides
+the managed one in Claude Code; remove it with
+`claude mcp remove grafana -s user`, then authorize `plugin:hm:grafana`.
 
 The `ai` profile also imports Herdr. It publishes its skill and a global rule
-to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`), the rule has
-agents create worktrees with `herdr worktree create` and run long-lived
-processes in sibling panes. In Claude Code, a `PreToolUse` hook denies
-`git worktree add` there, because Claude's `WorktreeCreate` hook does not see
-worktrees made through Bash. Claude instead creates and enters worktrees with
+to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`) outside Orca,
+the rule has agents create worktrees with `herdr worktree create` and run
+long-lived processes in sibling panes. In Claude Code, a `PreToolUse` hook
+denies `git worktree add` in every Herdr pane, because Claude's
+`WorktreeCreate` hook does not see worktrees made through Bash; inside Orca,
+its reason points to an Orca worker (`orca orchestration worker-start`)
+instead. Outside Orca, Claude creates and enters worktrees with
 `EnterWorktree`, under `<repo>/.claude/worktrees/`, because entering a path
 outside the repository asks for confirmation each time. A `PostToolUse` hook,
 shipped as a plugin so that hooks other tools add to `settings.json` cannot
@@ -87,6 +95,16 @@ separate agent that `herdr agent start` launches in the root pane of a
 a path inside another Herdr worktree gets a read-only pane in that worktree's
 workspace, which shows its prompt, tool calls and results live and closes when
 it stops. Subagents never get panes in their parent's workspace.
+
+Zaros also imports Orca. With Claude Code enabled, it publishes a global rule
+for sessions inside Orca (`ORCA_TERMINAL_HANDLE` set): Orca owns worktrees, the
+agent that opens a pull request owns it until it is ready to merge, and merges
+it only after another agent verifies it independently. Inside Orca, this rule
+replaces the Herdr rule, even when `HERDR_ENV=1`: agents get worktrees from
+Orca, never through `git worktree add`, `EnterWorktree` or
+`herdr worktree create`. The Herdr rule applies only outside Orca; its
+`git worktree add` guard still denies inside Orca, with a reason that names the
+Orca worker.
 
 Platform profiles forward their Home Manager composition to the primary user
 through `home-manager.sharedModules`. Hosts select a platform profile once; additional Home Manager imports are for
