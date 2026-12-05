@@ -17,15 +17,17 @@
           # Orca
 
           When `ORCA_TERMINAL_HANDLE` is set, this session runs inside Orca.
+          This rule then replaces the Herdr rule, even when `HERDR_ENV` is `1`.
 
           - Orca owns worktrees: get one through `orca orchestration worker-start`
-            or `orca worktree create`, which run the repository's `orca.yaml`,
-            never through `git worktree add` or Herdr.
-          - Whoever opens a pull request owns it until it is ready to merge:
-            follow its checks and fix what fails.
-          - The worker that owns the pull request merges it, and only after a
-            clean independent verification by another agent that did not write
-            the code, using the repository's `verify` skill when it has one.
+            or `orca worktree create`, which run the repository's `orca.yaml`.
+            Never use `git worktree add`, `EnterWorktree` or
+            `herdr worktree create`.
+          - The agent that opens a pull request owns it until it is ready to
+            merge: it follows the checks and fixes what fails.
+          - That agent merges the pull request only after a clean independent
+            verification by another agent that did not write the code, using
+            the repository's `verify` skill when it has one.
           - Before saying work is done, show real evidence: the command output,
             check result or artifact that proves it.
         '';
@@ -46,11 +48,15 @@
         package = pkgs.writeShellScriptBin "claude" "exit 0";
       };
       alone = evalHome [ self.modules.homeManager.orca ];
-      withClaude = evalHome [
+      withHerdr = evalHome [
         self.modules.homeManager.orca
+        self.modules.homeManager.herdr
         claudeClient
       ];
-      rule = withClaude.programs.claude-code.rules.orca;
+      # Rules wrap at any word, so sentences are compared word by word.
+      words = text: lib.filter (w: lib.isString w && w != "") (builtins.split "[[:space:]]+" text);
+      says = rule: sentence: lib.hasInfix (toString (words sentence)) (toString (words rule));
+      inherit (withHerdr.programs.claude-code.rules) orca herdr;
     in
     {
       checks.orca = mkAssertCheck "orca" [
@@ -60,10 +66,23 @@
         }
         {
           assertion =
-            lib.hasInfix "ORCA_TERMINAL_HANDLE" rule
-            && lib.hasInfix "orca orchestration worker-start" rule
-            && lib.hasInfix "git worktree add" rule;
-          message = "The Orca rule must apply only inside Orca and keep worktrees in Orca.";
+            says orca "When `ORCA_TERMINAL_HANDLE` is set, this session runs inside Orca."
+            && says orca "This rule then replaces the Herdr rule, even when `HERDR_ENV` is `1`."
+            && says herdr "When `HERDR_ENV` is `1` and `ORCA_TERMINAL_HANDLE` is not set, this session runs inside a Herdr pane and this rule applies."
+            && says herdr "Inside Orca, the Orca rule replaces it.";
+          message = "Inside Orca the Orca rule must replace the Herdr rule, which applies only outside Orca.";
+        }
+        {
+          assertion =
+            says orca "get one through `orca orchestration worker-start` or `orca worktree create`, which run the repository's `orca.yaml`."
+            && says orca "Never use `git worktree add`, `EnterWorktree` or `herdr worktree create`.";
+          message = "Inside Orca, worktrees must come from Orca, never from git, EnterWorktree or Herdr.";
+        }
+        {
+          assertion =
+            says orca "The agent that opens a pull request owns it until it is ready to merge"
+            && says orca "That agent merges the pull request only after a clean independent verification by another agent that did not write the code";
+          message = "The PR owner must merge only after another agent verifies the PR independently.";
         }
       ];
     };

@@ -77,7 +77,7 @@ the managed one in Claude Code; remove it with `claude mcp remove grafana -s use
 then authorize `plugin:hm:grafana`.
 
 The `ai` profile also imports Herdr. It publishes its skill and a global rule
-to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`), the rule has
+to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`) outside Orca, the rule has
 agents create worktrees with `herdr worktree create` and run long-lived
 processes in sibling panes. In Claude Code, a `PreToolUse` hook denies
 `git worktree add` there, because Claude's `WorktreeCreate` hook does not see
@@ -97,8 +97,10 @@ it stops. Subagents never get panes in their parent's workspace.
 Zaros also imports Orca. With Claude Code enabled, it publishes a global rule
 for sessions inside Orca (`ORCA_TERMINAL_HANDLE` set): Orca owns worktrees, the
 agent that opens a pull request owns it until it is ready to merge, and merges
-it only after another agent verifies it independently. The Herdr rule and
-hooks still apply inside Herdr.
+it only after another agent verifies it independently. Inside Orca, this rule
+replaces the Herdr rule, even when `HERDR_ENV=1`: agents get worktrees from
+Orca, never through `git worktree add`, `EnterWorktree` or
+`herdr worktree create`. The Herdr rule applies only outside Orca.
 
 Platform profiles forward their Home Manager composition to the primary user
 through `home-manager.sharedModules`. Hosts select a platform profile once; additional Home Manager imports are for

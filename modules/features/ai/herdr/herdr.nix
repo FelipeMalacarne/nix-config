@@ -23,7 +23,9 @@ in
       rules = worktreeRule: ''
         # Herdr
 
-        When `HERDR_ENV` is `1`, this session runs inside a Herdr pane.
+        When `HERDR_ENV` is `1` and `ORCA_TERMINAL_HANDLE` is not set, this
+        session runs inside a Herdr pane and this rule applies. Inside Orca,
+        the Orca rule replaces it.
 
         ${worktreeRule}
         - Run processes that must outlive the turn, such as dev servers and
