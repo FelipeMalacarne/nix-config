@@ -52,7 +52,8 @@ compositions. `base` provides shared policy without optional system integrations
 `desktop` provides the desktop foundation and shared graphical applications,
 and selects no session, shell or login manager;
 `development` provides the programming workbench and Kubernetes tools without
-selecting AI clients or language toolchains. `ai` composes OpenCode, Claude Code, Codex and GitHub Copilot CLI;
+selecting AI clients or language toolchains. `ai` composes Claude Code, Codex and Herdr;
+OpenCode and GitHub Copilot CLI stay importable but unselected;
 macbook and zaros explicitly import that platform
 profile, which forwards its Home Manager composition. Hermes remains an optional
 host selection, and ai-usagebar is not included. `server` provides headless

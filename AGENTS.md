@@ -125,8 +125,9 @@ Hermes settings live under `my.ai.hermes`; features own their options. ArtCraft 
   KDE Connect, Bitwarden. It imports no session, shell or login manager.
 - `development` — the programming workbench and Kubernetes tooling, without AI
   clients or language toolchains.
-- `ai` — explicit workstation composition of OpenCode, Claude Code, Codex and
-  GitHub Copilot CLI. NixOS/Darwin imports forward the Home Manager profile.
+- `ai` — explicit workstation composition of Claude Code, Codex and Herdr.
+  OpenCode and GitHub Copilot CLI stay importable but unselected. NixOS/Darwin
+  imports forward the Home Manager profile.
   Hermes stays host-selected; ai-usagebar is deferred.
 - `server` — headless base/server policy; it does not implicitly enable optional
   services. Hosts select those services through explicit feature imports.
@@ -191,9 +192,10 @@ Preserve these rules:
 - OpenCode and Claude Code import the shared `playwright-mcp`, `linear-mcp` and
   `github-mcp` Home Manager aspects and consume the native MCP registry; zaros
   also selects `grafana-mcp`. Never embed credentials in Nix or the store:
-  Linear and Grafana use remote endpoints with client-managed OAuth; GitHub uses the official local server with
-  a token from `gh` at runtime. Codex and Copilot CLI remain package-only;
-  client-specific settings and plugins stay in their client features.
+  Linear and Grafana use remote endpoints with client-managed OAuth; GitHub
+  uses the official local server with a token from `gh` at runtime. Codex and
+  Copilot CLI remain package-only; client-specific settings and plugins stay in
+  their client features.
 - OpenCode is CLI-only and tracks the upstream `production` branch through
   `flake.lock`; never substitute Nixpkgs V1 packages or migrate/copy databases
   as a routine fix. Test package changes with isolated HOME/XDG first: a build
