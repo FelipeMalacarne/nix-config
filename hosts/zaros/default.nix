@@ -55,7 +55,7 @@
     toolchain-python
     # ai
     linear-context-skill
-    wayfinder-skills
+    domain-modeling-skill
     # apps
     artcraft
     chronicle
