@@ -33,7 +33,7 @@
         match = {
           # Confirmed historical identity; this portrait output is currently disconnected.
           waylandDescription = "Samsung Electric Company LS27A600U HNMW900149";
-          xrandrOutput = "HDMI-A-1";
+          xrandrOutput = "DP-2";
         };
         mode = {
           width = 2560;
@@ -41,10 +41,10 @@
           refresh = 74.97;
         };
         position = {
-          x = 2560;
+          x = -2560;
           y = 0;
         };
-        rotation = 90;
+        rotation = 0;
         workspaces = {
           chat = 6;
           media = 7;
