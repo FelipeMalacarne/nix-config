@@ -76,6 +76,17 @@ OAuth flow as Linear. A user-scope `grafana` server in `~/.claude.json` hides
 the managed one in Claude Code; remove it with
 `claude mcp remove grafana -s user`, then authorize `plugin:hm:grafana`.
 
+Zaros also imports `mapa-mcp`, which is for Orca bots only. It does not register
+an MCP server. It installs a `mapa-mcp <bot>` launcher, which reads the bot's
+service token from `/run/secrets/mapa-mcp/<bot>-token` and runs `mcp-proxy` in
+stdio. The proxy connects to `https://mapa-mcp.ftm.dev.br/mcp` and sends the
+token as a bearer. Each bot gets the launcher through
+`orca bot tools add "/etc/profiles/per-user/felipe/bin/mapa-mcp <bot>" --name mapa --bot <Bot>`.
+The token stays out of `programs.mcp`, because otherwise every Claude Code
+session on the host would act as the bot. To add a bot, add its name to `bots`
+in the aspect and a `<bot>-token` to `secrets/mapa-mcp.yaml`. The server side
+is `MCP_SERVICE_TOKENS` in gielinor (ADR-107 in mapa-do-acerto).
+
 The `ai` profile also imports Herdr. It publishes its skill and a global rule
 to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`) outside Orca,
 the rule has agents create worktrees with `herdr worktree create` and run
