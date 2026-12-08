@@ -106,6 +106,19 @@ Orca, never through `git worktree add`, `EnterWorktree` or
 `git worktree add` guard still denies inside Orca, with a reason that names the
 Orca worker.
 
+Orca is an AppImage in a buildFHSEnv sandbox, and its agents inherit that
+sandbox. To let the sandbox's glibc find `/etc/ld.so.cache`, bubblewrap mounts a
+tmpfs with `ld.so.cache` and `ld.so.conf` links over glibc's `etc/`, in the
+sandbox only. The store on disk does not change, but a Nix client reads store
+contents through its own mount namespace. Inside Orca, `nix store verify`,
+`nix-store --verify-path` and `nix copy` from the local store therefore see that
+glibc path as modified, and `nix copy --to file://` writes the sandbox's
+version. The rule tells agents to run these commands through
+`systemd-run --user --pipe --wait --quiet --`, which runs them in the host
+namespace. Repairing such a path breaks the running Orca: the repair replaces
+the directory, the kernel detaches the sandbox's mount, and the `orca` CLI
+then fails to find `libglib-2.0.so.0` until Orca restarts.
+
 Platform profiles forward their Home Manager composition to the primary user
 through `home-manager.sharedModules`. Hosts select a platform profile once; additional Home Manager imports are for
 independently selected user-only features, not a second copy of the profile.
