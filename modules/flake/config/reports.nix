@@ -42,9 +42,19 @@ let
 
   aspectNames = nodes: concatMap (node: [ node.name ] ++ aspectNames node.children) nodes;
 
+  # Null for a system without Home Manager, such as the installer ISO.
   homeOf =
     system:
-    system.options.home-manager.users.valueMeta.attrs.${system.config.my.user.name}.configuration;
+    if system.options ? home-manager then
+      system.options.home-manager.users.valueMeta.attrs.${system.config.my.user.name}.configuration
+    else
+      null;
+  homeGraph =
+    system:
+    let
+      home = homeOf system;
+    in
+    if home == null then [ ] else home.graph;
 
   renderTree =
     indent: nodes:
@@ -161,7 +171,6 @@ in
     system:
     let
       inherit (system) options;
-      user = system.config.my.user.name;
       home = homeOf system;
     in
     concatStringsSep "\n" (
@@ -169,11 +178,16 @@ in
         inherit (system) graph;
         packages = options.environment.systemPackages;
       } (enabledGroups options.programs "programs" ++ enabledGroups options.services "services")
-      ++ [ "" ]
-      ++ report "${user} home" {
-        inherit (home) graph;
-        packages = home.options.home.packages;
-      } (enabledGroups home.options.programs "programs" ++ enabledGroups home.options.services "services")
+      ++ (
+        if home == null then
+          [ ]
+        else
+          [ "" ]
+          ++ report "${system.config.my.user.name} home" {
+            inherit (home) graph;
+            packages = home.options.home.packages;
+          } (enabledGroups home.options.programs "programs" ++ enabledGroups home.options.services "services")
+      )
     )
     + "\n";
 
@@ -184,8 +198,7 @@ in
       hostNames = attrNames hosts;
       reached = builtins.mapAttrs (
         _: system:
-        aspectNames (concatMap aspects system.graph)
-        ++ aspectNames (concatMap aspects (homeOf system).graph)
+        aspectNames (concatMap aspects system.graph) ++ aspectNames (concatMap aspects (homeGraph system))
       ) hosts;
       importers = aspect: filter (host: elem aspect reached.${host}) hostNames;
       registered = unique (concatMap attrNames (attrValues flake.modules));
