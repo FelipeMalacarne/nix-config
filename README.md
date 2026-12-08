@@ -93,6 +93,17 @@ session on the host would act as the bot. To add a bot, add its name to `bots`
 in the aspect and a `<bot>-token` to `secrets/mapa-mcp.yaml`. The server side
 is `MCP_SERVICE_TOKENS` in gielinor (ADR-107 in mapa-do-acerto).
 
+On Linux, Playwright MCP attaches to the agent Chromium through the Playwright
+MCP Bridge extension, which asks to confirm each connection. Zaros imports
+`playwright-mcp-credentials`, which decrypts the extension's token from
+`secrets/playwright-mcp.yaml` (key `extension-token`) to
+`/run/secrets/playwright-mcp-extension-token`. A wrapper reads that file when
+the MCP server starts and exports `PLAYWRIGHT_MCP_EXTENSION_TOKEN` to that
+process only, so the extension connects without the confirmation page. Copy
+the token from the extension's manage page and store it with
+`sops edit secrets/playwright-mcp.yaml`. While the file is missing or the value
+is empty, the confirmation page returns.
+
 The `ai` profile also imports Herdr. It publishes its skill and a global rule
 to OpenCode and Claude Code. Inside a Herdr pane (`HERDR_ENV=1`) outside Orca,
 the rule has agents create worktrees with `herdr worktree create` and run
