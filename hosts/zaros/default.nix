@@ -20,6 +20,7 @@
     k8s-credentials
     # ai
     claude-remote-control
+    mapa-mcp
     # desktop
     hyprland
     umbriel
