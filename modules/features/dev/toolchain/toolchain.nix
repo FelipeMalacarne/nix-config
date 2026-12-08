@@ -1,6 +1,6 @@
-{ lib, ... }:
+{ inputs, lib, ... }:
 let
-  toolchains = import ./config/toolchains.nix;
+  toolchains = import ./config/toolchains.nix { inherit (inputs) laravel-cli; };
 in
 {
   # README "Language toolchains" shows host and dev shell use.

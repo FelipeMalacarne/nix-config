@@ -120,6 +120,11 @@
       # Following our nixpkgs changes Electron without updating that checksum.
     };
 
+    laravel-cli = {
+      url = "github:FelipeMalacarne/laravel-cli-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-parts.follows = "flake-parts";
+    };
   };
 
   outputs =

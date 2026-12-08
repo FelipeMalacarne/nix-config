@@ -1,6 +1,7 @@
 # What a project in each stack needs on PATH. Each entry maps a package set to
 # packages, so the same list feeds a host's Home Manager profile and the
 # exported dev shell.
+{ laravel-cli }:
 let
   node = pkgs: [
     pkgs.nodejs
@@ -18,13 +19,10 @@ in
 
   laravel =
     pkgs:
-    let
-      php = pkgs.php85;
-    in
     [
-      php
+      pkgs.php85
       pkgs.php85Packages.composer
-      (pkgs.laravel.override { inherit php; })
+      laravel-cli.packages.${pkgs.stdenv.hostPlatform.system}.default
       (pkgs.writeShellScriptBin "sail" ''
         if [ -f sail ]; then exec sh sail "$@"; fi
         exec sh vendor/bin/sail "$@"

@@ -522,6 +522,30 @@
         "type": "github"
       }
     },
+    "laravel-cli": {
+      "inputs": {
+        "flake-parts": [
+          "flake-parts"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "nixpkgs-darwin-intel": "nixpkgs-darwin-intel"
+      },
+      "locked": {
+        "lastModified": 1796491390,
+        "narHash": "sha256-wmNARGvj4kgjPv4TDlt79BEPhHrv3I/04kku36zkmbg=",
+        "owner": "FelipeMalacarne",
+        "repo": "laravel-cli-flake",
+        "rev": "cf35c9d744cfaac1cf75193a70af3fef00672f11",
+        "type": "github"
+      },
+      "original": {
+        "owner": "FelipeMalacarne",
+        "repo": "laravel-cli-flake",
+        "type": "github"
+      }
+    },
     "m3shapes": {
       "inputs": {
         "nixpkgs": [
@@ -657,6 +681,19 @@
         "ref": "nixos-unstable",
         "repo": "nixpkgs",
         "type": "github"
+      }
+    },
+    "nixpkgs-darwin-intel": {
+      "locked": {
+        "lastModified": 1796171705,
+        "narHash": "sha256-irFttyjkoj1hhpJIwreyfD4evKJ53vnsPvyFPB1DW0E=",
+        "rev": "38ecf12a383071a988ae94e929e06447d74a34e4",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixpkgs/26.05-darwin/nixpkgs-darwin-26.05pre1019856.38ecf12a3830/nixexprs.tar.zst"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://channels.nixos.org/nixpkgs-26.05-darwin/nixexprs.tar.zst"
       }
     },
     "nixpkgs-lib": {
@@ -1086,6 +1123,7 @@
         "home-manager": "home-manager_2",
         "import-tree": "import-tree",
         "jagex-launcher": "jagex-launcher",
+        "laravel-cli": "laravel-cli",
         "mac-app-util": "mac-app-util",
         "mattpocock-skills": "mattpocock-skills",
         "millennium": "millennium",
