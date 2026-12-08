@@ -14,6 +14,10 @@ describe how the features behave.
   k3s, Disko, AdGuard Home, SSH and Tailscale.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
 - `macbook` — Apple Silicon nix-darwin laptop with yabai, skhd and SketchyBar.
+- `zaros-btrfs` — zaros on the Disko/Btrfs system-disk layout of FEL-93. `zaros`
+  keeps the installed ext4 layout until the reinstall; each layout refuses to
+  activate on the other's root filesystem.
+- `installer` — the installer and rescue ISO, `nix build .#installer-iso`.
 
 Games and GPU-accelerated workloads run on zaros only. That includes Sunshine,
 which needs NVENC and is available but not selected, and `chronicle-agent`,
