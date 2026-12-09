@@ -46,13 +46,16 @@ in
         (pkgs.writeShellApplication {
           name = "mapa-mcp";
           text = ''
-            if [[ $# -ne 1 || ! "$1" =~ ^[a-z][a-z0-9-]{0,30}$ ]]; then
-              echo 'usage: mapa-mcp <bot>' >&2
-              exit 2
-            fi
+            case "$*" in
+              ${lib.concatStringsSep "|" bots}) ;;
+              *)
+                echo 'usage: mapa-mcp <bot>, where <bot> is one of: ${lib.concatStringsSep " " bots}' >&2
+                exit 2
+                ;;
+            esac
             token_file="${tokenDir}/$1-token"
-            if [[ ! -r "$token_file" ]]; then
-              echo "mapa-mcp: no readable token for bot $1 at $token_file; add $1-token to secrets/mapa-mcp.yaml in nix-config." >&2
+            if [[ ! -r "$token_file" || ! -s "$token_file" ]]; then
+              echo "mapa-mcp: no token for bot $1 at $token_file; is mapa-mcp imported on this host?" >&2
               exit 1
             fi
             API_ACCESS_TOKEN="$(< "$token_file")"
@@ -82,8 +85,6 @@ in
           fixtures
           mkAssertCheck
           secretsDir
-          tokenDir
-          url
           ;
       };
     };
