@@ -193,9 +193,11 @@ Preserve these rules:
 
 - OpenCode and Claude Code import the shared `playwright-mcp`, `linear-mcp` and
   `github-mcp` Home Manager aspects and consume the native MCP registry; zaros
-  also selects `grafana-mcp`. Never embed credentials in Nix or the store:
+  also selects `grafana-mcp`, and `mapa-mcp`, a per-bot launcher that stays out
+  of the shared registry. Never embed credentials in Nix or the store:
   Linear and Grafana use remote endpoints with client-managed OAuth; GitHub
-  uses the official local server with a token from `gh` at runtime. Codex and
+  uses the official local server with a token from `gh` at runtime; `mapa-mcp`
+  reads each bot's sops-nix token file at runtime. Codex and
   Copilot CLI remain package-only; client-specific settings and plugins stay in
   their client features.
 - OpenCode is CLI-only and tracks the upstream `production` branch through
