@@ -2,6 +2,7 @@
 {
   imports = with self.modules.nixos; [
     ./hardware.nix
+    ./ext4.nix
     ./settings.nix
     ./desktop.nix
     ./power.nix

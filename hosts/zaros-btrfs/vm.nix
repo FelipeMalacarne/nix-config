@@ -1,0 +1,23 @@
+{ lib, ... }:
+{
+  # nix run .#nixosConfigurations.zaros-btrfs.config.system.build.vmWithDisko
+  # boots the layout in QEMU, reachable with ssh -p 2222 felipe@localhost.
+  virtualisation.vmVariantWithDisko = {
+    virtualisation = {
+      memorySize = 8192;
+      cores = 4;
+      graphics = false;
+      forwardPorts = [
+        {
+          from = "host";
+          host.port = 2222;
+          guest.port = 22;
+        }
+      ];
+    };
+    # QEMU has no NVIDIA GPU, and the VM replaces the nvidia video driver.
+    hardware.nvidia-container-toolkit.enable = lib.mkForce false;
+    # Lets checks run over SSH. The VM holds no secrets.
+    security.sudo.wheelNeedsPassword = false;
+  };
+}

@@ -2,6 +2,7 @@
   config,
   lib,
   modulesPath,
+  pkgs,
   ...
 }:
 {
@@ -21,20 +22,6 @@
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
 
-  fileSystems."/" = {
-    device = "/dev/disk/by-uuid/6b85d1a7-4aaf-428d-afa6-8365249f9c2b";
-    fsType = "ext4";
-  };
-
-  fileSystems."/boot" = {
-    device = "/dev/disk/by-uuid/E936-7E6F";
-    fsType = "vfat";
-    options = [
-      "fmask=0077"
-      "dmask=0077"
-    ];
-  };
-
   fileSystems."/mnt/games" = {
     device = "/dev/disk/by-uuid/8701a071-fed6-475b-a14c-40ef8e46e76a";
     fsType = "ext4";
@@ -46,9 +33,22 @@
     ];
   };
 
-  swapDevices = [
-    { device = "/dev/disk/by-uuid/736bdac5-bc95-48a4-977e-cf74946e1fb6"; }
-  ];
+  # Activating a configuration that mounts / with another filesystem than the
+  # running one, such as the ext4 layout on the reinstalled Btrfs disk, would
+  # leave the system disk unbootable.
+  system.preSwitchChecks.systemDiskLayout =
+    let
+      fsType = config.fileSystems."/".fsType;
+      # stat -f reports ext4 as ext2/ext3.
+      statType = if fsType == "ext4" then "ext2/ext3" else fsType;
+    in
+    ''
+      root=$(${pkgs.coreutils}/bin/stat -f -c %T /)
+      if [ "$root" != ${lib.escapeShellArg statType} ]; then
+        echo "This configuration mounts / as ${fsType}, but the running / is $root." >&2
+        exit 1
+      fi
+    '';
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
   hardware.cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
