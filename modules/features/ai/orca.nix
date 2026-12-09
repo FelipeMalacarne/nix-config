@@ -30,6 +30,15 @@
             the repository's `verify` skill when it has one.
           - Before saying work is done, show real evidence: the command output,
             check result or artifact that proves it.
+          - Orca runs in a buildFHSEnv sandbox that mounts a tmpfs over
+            `''${glibc}/etc` only, not over the whole store path. Nix reads store
+            contents through this view, so `nix store verify`,
+            `nix-store --verify-path`, `nix-store --verify --check-contents`,
+            `nix store repair`, `nix-store --dump`, `nix-copy-closure` and
+            `nix copy` from the local store see that glibc path as modified.
+            Run them in the host namespace through
+            `systemd-run --user --pipe --wait --quiet --same-dir --`. A path
+            that fails only inside Orca is intact: never repair it.
         '';
       };
     };
@@ -83,6 +92,13 @@
             says orca "The agent that opens a pull request owns it until it is ready to merge"
             && says orca "That agent merges the pull request only after a clean independent verification by another agent that did not write the code";
           message = "The PR owner must merge only after another agent verifies the PR independently.";
+        }
+        {
+          assertion =
+            says orca "mounts a tmpfs over `\${glibc}/etc` only, not over the whole store path."
+            && says orca "Run them in the host namespace through `systemd-run --user --pipe --wait --quiet --same-dir --`."
+            && says orca "A path that fails only inside Orca is intact: never repair it.";
+          message = "Inside Orca, store integrity checks and nix copy must run in the host namespace.";
         }
       ];
     };
