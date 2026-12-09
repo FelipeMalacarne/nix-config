@@ -62,19 +62,23 @@ host selection, and ai-usagebar is not included. `server` provides headless
 base/server policy. `server` does not
 implicitly enable optional services: hosts select them through feature imports.
 
-OpenCode and Claude Code share the `playwright-mcp`, `linear-mcp` and `github-mcp`
+OpenCode, Claude Code, and Codex share the `playwright-mcp`, `linear-mcp` and `github-mcp`
 Home Manager aspects through the native MCP registry. Linear connects directly
 to `https://mcp.linear.app/mcp`; after activation, authorize it in OpenCode's
-`/mcps` or Claude Code's `/mcp` menu (separately for each client and machine).
+`/mcps` menu, Claude Code's `/mcp` menu, or with `codex mcp login linear`.
+Authorize each client separately on each machine. Home Manager merges the
+registered servers into Codex's writable `~/.codex/config.toml`, preserving
+unrelated local settings.
 GitHub runs the official Nix-packaged MCP server locally, without Docker. Its
 launcher obtains a token at runtime from the active `gh` account on `github.com`;
 credentials are never embedded in Nix configuration or the store. Run
 `gh auth login --hostname github.com` in a private terminal if needed. Existing
 GitHub/organization permissions still apply; no extra scopes are granted by this
-configuration. Codex and GitHub Copilot CLI remain package-only selections.
+configuration. GitHub Copilot CLI remains a package-only selection.
 Zaros also imports `grafana-mcp`, which connects to
-`https://grafana-mcp.ftm.dev.br/mcp` and authorizes through the same `/mcp`
-OAuth flow as Linear. A user-scope `grafana` server in `~/.claude.json` hides
+`https://grafana-mcp.ftm.dev.br/mcp` and authorizes through the same OAuth flow
+as Linear (use `codex mcp login grafana` in Codex). A user-scope `grafana`
+server in `~/.claude.json` hides
 the managed one in Claude Code; remove it with
 `claude mcp remove grafana -s user`, then authorize `plugin:hm:grafana`.
 

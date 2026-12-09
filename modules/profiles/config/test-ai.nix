@@ -50,18 +50,24 @@ let
     && client.programs.mcp.servers.linear.url == "https://mcp.linear.app/mcp"
     && client.programs.herdr.enable
     && client.programs.claude-code.hooks ? "herdr-agent-state.sh"
-    && !(client.programs.codex.enable or false)
+    && client.programs.codex.enable
+    && client.programs.codex.enableMcpIntegration
+    && client.programs.codex.mutableSettings
     && !(client.programs.github-copilot-cli.enable or false)
     && !(client.home.shellAliases ? oc);
 in
 assert !(development.programs.opencode.enable or false);
 assert !(development.programs.claude-code.enable or false);
+assert !development.programs.codex.enable;
 assert !(development.home.shellAliases ? oc);
 assert !(development.programs.herdr.enable or false);
 assert !(development.programs.mcp.servers ? github);
 assert !(development.programs.mcp.servers ? linear);
 assert lib.all (name: !(builtins.elem name (packageNames development))) codingClis;
 assert ai.programs.claude-code.enable && !(ai.programs.opencode.enable or false);
+assert ai.programs.codex.enable && ai.programs.codex.enableMcpIntegration;
+assert ai.home.activation ? codexMutableSettings;
+assert !(ai.home.file ? ".codex/config.toml");
 assert builtins.elem (lib.getName pkgs.codex) (packageNames ai);
 assert !(builtins.elem (lib.getName pkgs.github-copilot-cli) (packageNames ai));
 assert ai.programs.claude-code.settings.enabledPlugins."gopls-lsp@claude-plugins-official";

@@ -195,15 +195,16 @@ Preserve these rules:
 
 ## AI clients and memory
 
-- OpenCode and Claude Code import the shared `playwright-mcp`, `linear-mcp` and
-  `github-mcp` Home Manager aspects and consume the native MCP registry; zaros
+- OpenCode, Claude Code and Codex import the shared `playwright-mcp`,
+  `linear-mcp` and `github-mcp` Home Manager aspects and consume the native MCP registry; zaros
   also selects `grafana-mcp`, and `mapa-mcp`, a per-bot launcher that stays out
   of the shared registry. Never embed credentials in Nix or the store:
   Linear and Grafana use remote endpoints with client-managed OAuth; GitHub
   uses the official local server with a token from `gh` at runtime; `mapa-mcp`
-  reads each bot's sops-nix token file at runtime. Codex and
-  Copilot CLI remain package-only; client-specific settings and plugins stay in
-  their client features.
+  reads each bot's sops-nix token file at runtime. Codex uses Home Manager's
+  `mutableSettings` to merge the registry into its writable configuration.
+  Copilot CLI remains package-only; client-specific settings and plugins stay
+  in their client features.
 - OpenCode is CLI-only and tracks the upstream `production` branch through
   `flake.lock`; never substitute Nixpkgs V1 packages or migrate/copy databases
   as a routine fix. Test package changes with isolated HOME/XDG first: a build
