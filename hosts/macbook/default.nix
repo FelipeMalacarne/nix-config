@@ -9,6 +9,7 @@
     ai
     # ai
     claude-gateway
+    codex-gateway
     # dev
     programming-credentials
     k8s-credentials

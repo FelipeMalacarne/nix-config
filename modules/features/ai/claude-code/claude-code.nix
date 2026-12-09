@@ -13,14 +13,20 @@ in
     ./config/writable-settings.nix
   ];
 
-  # Opt-in per host: the shared AI profile keeps using its normal Claude login.
-  flake.modules.darwin.claude-gateway = { config, ... }: {
+  # The company LiteLLM gateway key, shared by the Claude Code and Codex
+  # gateway aspects.
+  flake.modules.darwin.claude-gateway-key = { config, ... }: {
     sops.secrets.claude-gateway-key = {
       sopsFile = secretsDir + "/claude-gateway.yaml";
       key = "api-key";
       owner = config.my.user.name;
       mode = "0400";
     };
+  };
+
+  # Opt-in per host: the shared AI profile keeps using its normal Claude login.
+  flake.modules.darwin.claude-gateway = {
+    imports = [ config.flake.modules.darwin.claude-gateway-key ];
     home-manager.sharedModules = [ configFlake.claude-gateway ];
   };
 

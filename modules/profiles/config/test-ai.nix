@@ -16,6 +16,7 @@ let
   ai = evaluate [ self.modules.homeManager.ai ];
   claudeOnly = evaluate [ self.modules.homeManager.claude-code ];
   claudeGateway = evaluate [ self.modules.homeManager.claude-gateway ];
+  codexGateway = evaluate [ self.modules.homeManager.codex-gateway ];
   claudeRender = evaluate [
     self.modules.homeManager.claude-code
     {
@@ -125,6 +126,15 @@ assert (home mac).programs.claude-code.settings.env.ANTHROPIC_BASE_URL == "https
 assert
   (home mac).programs.claude-code.settings.apiKeyHelper == "cat /run/secrets/claude-gateway-key";
 assert !(zaros.sops.secrets ? claude-gateway-key);
+assert !(ai.programs.codex.settings ? model_provider);
+assert codexGateway.programs.codex.enable;
+assert codexGateway.programs.codex.settings.model_providers.attq.base_url == "https://llm.attq/v1";
+assert
+  codexGateway.programs.codex.settings.model_providers.attq.auth.args == [
+    "/run/secrets/claude-gateway-key"
+  ];
+assert (home mac).programs.codex.settings.model_provider == "attq";
+assert !((home zaros).programs.codex.settings ? model_provider);
 assert !((home zaros).programs.claude-code.settings ? apiKeyHelper);
 assert !(self.modules.homeManager ? openclaw);
 assert !(inputs ? nix-openclaw);
