@@ -201,7 +201,9 @@ Preserve these rules:
   of the shared registry. Never embed credentials in Nix or the store:
   Linear and Grafana use remote endpoints with client-managed OAuth; GitHub
   uses the official local server with a token from `gh` at runtime; `mapa-mcp`
-  reads each bot's sops-nix token file at runtime. Codex uses Home Manager's
+  reads each bot's sops-nix token file at runtime; the Playwright MCP Bridge
+  token reaches only the MCP process, read at start from the sops secret that
+  `playwright-mcp-credentials` provides. Codex uses Home Manager's
   `mutableSettings` to merge the registry into its writable configuration.
   Copilot CLI remains package-only; client-specific settings and plugins stay
   in their client features.

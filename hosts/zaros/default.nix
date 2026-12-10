@@ -22,6 +22,7 @@
     # ai
     claude-remote-control
     mapa-mcp
+    playwright-mcp-credentials
     # desktop
     hyprland
     umbriel

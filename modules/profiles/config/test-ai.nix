@@ -17,17 +17,33 @@ let
   claudeOnly = evaluate [ self.modules.homeManager.claude-code ];
   claudeGateway = evaluate [ self.modules.homeManager.claude-gateway ];
   codexGateway = evaluate [ self.modules.homeManager.codex-gateway ];
-  claudeRender = evaluate [
-    self.modules.homeManager.claude-code
-    {
-      # Exercise Home Manager's real wrapper/plugin generation without logging in.
-      programs.claude-code.package = lib.mkForce (
-        pkgs.writeShellScriptBin "claude" ''
-          printf '%s\n' "$@"
-        ''
-      );
-    }
+  # Exercise Home Manager's real wrapper/plugin generation without logging in.
+  renderClaude =
+    modules:
+    evaluate (
+      [
+        self.modules.homeManager.claude-code
+        {
+          programs.claude-code.package = lib.mkForce (
+            pkgs.writeShellScriptBin "claude" ''
+              printf '%s\n' "$@"
+            ''
+          );
+        }
+      ]
+      ++ modules
+    );
+  claudeRender = renderClaude [ ];
+  # A store file stands in for the sops secret so the build can read it.
+  playwrightToken = "synthetic-playwright-token";
+  playwrightTokenFile = pkgs.writeText "playwright-token" playwrightToken;
+  claudeTokenRender = renderClaude [
+    { my.ai.playwright.extensionTokenFile = "${playwrightTokenFile}"; }
   ];
+  claudeMissingToken = renderClaude [
+    { my.ai.playwright.extensionTokenFile = "/nonexistent/playwright-token"; }
+  ];
+  playwrightServer = home: home.programs.mcp.servers.playwright;
   opencodeOnly = evaluate [ self.modules.homeManager.opencode ];
   packageNames = home: map lib.getName home.home.packages;
   codingClis = map lib.getName [
@@ -135,6 +151,19 @@ assert
   ];
 assert (home mac).programs.codex.settings.model_provider == "attq";
 assert !((home zaros).programs.codex.settings ? model_provider);
+assert claudeOnly.my.ai.playwright.extensionTokenFile == null;
+assert (playwrightServer claudeOnly).command == lib.getExe' pkgs.nodejs "npx";
+assert
+  (home zaros).my.ai.playwright.extensionTokenFile
+  == zaros.sops.secrets.playwright-mcp-extension-token.path;
+assert zaros.sops.secrets.playwright-mcp-extension-token.owner == zaros.my.user.name;
+assert zaros.sops.secrets.playwright-mcp-extension-token.mode == "0400";
+assert
+  toString zaros.sops.secrets.playwright-mcp-extension-token.sopsFile
+  == toString (secretsDir + "/playwright-mcp.yaml");
+assert (home zaros).programs.mcp.servers.playwright.env == { };
+assert !(mac.sops.secrets ? playwright-mcp-extension-token);
+assert (home mac).my.ai.playwright.extensionTokenFile == null;
 assert !((home zaros).programs.claude-code.settings ? apiKeyHelper);
 assert !(self.modules.homeManager ? openclaw);
 assert !(inputs ? nix-openclaw);
@@ -147,5 +176,24 @@ pkgs.runCommand "ai-profile" { nativeBuildInputs = [ pkgs.jq ]; } ''
     .mcpServers.github == {type: "stdio", command: $launcher} and
     .mcpServers.linear == {type: "http", url: "https://mcp.linear.app/mcp"}
   ' "''${args[1]}/.mcp.json" > /dev/null
+
+  # The rendered config runs the wrapper with the token file's path only.
+  readarray -t args < <(${claudeTokenRender.programs.claude-code.finalPackage}/bin/claude)
+  mcp="''${args[1]}/.mcp.json"
+  jq -e --arg wrapper ${lib.escapeShellArg (playwrightServer claudeTokenRender).command} --arg npx ${lib.escapeShellArg (lib.getExe' pkgs.nodejs "npx")} '
+    .mcpServers.playwright.command == $wrapper and
+    .mcpServers.playwright.args[0:3] == [$npx, "-y", "@playwright/mcp"] and
+    (.mcpServers.playwright | has("env") | not)
+  ' "$mcp" > /dev/null
+  if grep -qF ${lib.escapeShellArg playwrightToken} "$mcp" "$(jq -r .mcpServers.playwright.command "$mcp")"; then
+    echo "The Playwright token leaked into the rendered MCP config" >&2
+    exit 1
+  fi
+
+  # The wrapper exports the token to the command it runs, and only when the
+  # file is readable.
+  test "$(${(playwrightServer claudeTokenRender).command} printenv PLAYWRIGHT_MCP_EXTENSION_TOKEN)" = ${lib.escapeShellArg playwrightToken}
+  test -z "$(${(playwrightServer claudeMissingToken).command} printenv PLAYWRIGHT_MCP_EXTENSION_TOKEN)"
+  test -z "''${PLAYWRIGHT_MCP_EXTENSION_TOKEN-}"
   touch "$out"
 ''
