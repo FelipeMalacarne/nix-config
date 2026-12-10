@@ -509,11 +509,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1785904495,
-        "narHash": "sha256-eZuhiqyZK7+lLS+YC0JnOFzMURLvsjzKHzoQWhinI7Y=",
+        "lastModified": 1796866325,
+        "narHash": "sha256-2kVu1boT6wv1cD6g0azCEfSooEqnxM3RFJsL0kOrjvQ=",
         "owner": "FelipeMalacarne",
         "repo": "jagex-launcher-nix",
-        "rev": "a92048955c4b0ac6881bf8b039e417e620bacdab",
+        "rev": "17c9c6166f55e7ec34d66a5a04ab72693fe1ada7",
         "type": "github"
       },
       "original": {
