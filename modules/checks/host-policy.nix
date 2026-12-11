@@ -40,11 +40,12 @@ in
         zaros
         zarosBtrfs
       ];
-      # A null priority leaves the kernel to assign a negative one.
+      # Disk swap must state its lower priority rather than leave it to the
+      # kernel.
       swapsToZramFirst =
         host:
         host.zramSwap.enable
-        && lib.all (swap: swap.priority == null || swap.priority < host.zramSwap.priority) host.swapDevices
+        && lib.all (swap: swap.priority != null && swap.priority < host.zramSwap.priority) host.swapDevices
         && host.boot.kernel.sysctl."vm.swappiness" > 100;
       # The filesystem that holds a path: its longest mount point prefix.
       fileSystemOf =
@@ -196,7 +197,7 @@ in
         zaros-disks = mkAssertCheck "zaros-disks" [
           {
             assertion = lib.all swapsToZramFirst zarosLayouts;
-            message = "Zaros must swap to zram before its disk swap, with swappiness above 100.";
+            message = "Zaros must swap to zram before its disk swap, which has an explicit lower priority, with swappiness above 100.";
           }
           {
             assertion = lib.all buildsOffSystemDisk zarosLayouts;

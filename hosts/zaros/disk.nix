@@ -44,6 +44,8 @@ in
           content = {
             type = "swap";
             resumeDevice = true;
+            # The lowest priority: overflow for zram, which swaps first.
+            priority = 0;
           };
         };
         root = {
