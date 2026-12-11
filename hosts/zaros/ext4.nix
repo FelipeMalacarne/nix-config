@@ -1,7 +1,7 @@
 {
   # The installed system disk, as nixos-generate-config wrote it. The
-  # zaros-btrfs output replaces this file with ./disk.nix; the reinstall
-  # that switches layouts is FEL-93's runbook step 4.
+  # zaros-btrfs output replaces this file with ./disk.nix; docs/installer.md
+  # holds the reinstall that switches layouts.
   fileSystems."/" = {
     device = "/dev/disk/by-uuid/6b85d1a7-4aaf-428d-afa6-8365249f9c2b";
     fsType = "ext4";
