@@ -258,8 +258,11 @@ never accepts cross-host overrides. There is no CI; run the checks locally.
 On zaros, heavy jobs such as `nix copy`, `mkfs`, disk images and VMs stay off
 the system disk. Their work files go under `/mnt/games/zaros-scratch` and
 rehearsal evidence under `/mnt/games/nix-config-evidence`, never in `/tmp` or
-the home. Run each job through `systemd-run --user -p MemoryHigh=4G`, and give
-a VM `-m 4096 -smp 4`. Pass `-E TMPDIR=/mnt/games/zaros-scratch` to a job that
+the home. Run each job through
+`systemd-run --user -p MemorySwapMax=0 -p MemoryHigh=<size>`, sized to the job:
+4G for `nix copy` and `mkfs`, whose excess is page cache, and 5G for a VM,
+which gets `-m 4096 -smp 4`. Without `MemorySwapMax=0`, the cap pushes the
+job's own memory into swap instead of capping it. Pass `-E TMPDIR=/mnt/games/zaros-scratch` to a job that
 creates its own temporary directory, as `vmWithDisko` does. A rehearsal never
 writes to `/mnt/games/migration`, the reinstall staging of `docs/installer.md`.
 Inside a mount namespace, such as a rehearsal's fake `/mnt/games`, use
