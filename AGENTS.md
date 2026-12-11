@@ -262,6 +262,9 @@ the home. Run each job through `systemd-run --user -p MemoryHigh=4G`, and give
 a VM `-m 4096 -smp 4`. Pass `-E TMPDIR=/mnt/games/zaros-scratch` to a job that
 creates its own temporary directory, as `vmWithDisko` does. A rehearsal never
 writes to `/mnt/games/migration`, the reinstall staging of `docs/installer.md`.
+Inside a mount namespace, such as a rehearsal's fake `/mnt/games`, use
+`systemd-run --user --scope`: it stays in that namespace, where a plain
+`systemd-run --user` runs in the host's.
 
 Agents must finish formatting, evaluation and affected-closure builds before
 claiming a configuration is ready. Activation (`switch`, `test`, `boot`), rollback,
