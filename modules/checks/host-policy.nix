@@ -46,6 +46,23 @@ in
         host.zramSwap.enable
         && lib.all (swap: swap.priority == null || swap.priority < host.zramSwap.priority) host.swapDevices
         && host.boot.kernel.sysctl."vm.swappiness" > 100;
+      # The filesystem that holds a path: its longest mount point prefix.
+      fileSystemOf =
+        host: path:
+        let
+          holds = mount: mount == "/" || path == mount || lib.hasPrefix "${mount}/" path;
+          mounts = lib.filter holds (lib.attrNames host.fileSystems);
+        in
+        host.fileSystems.${lib.last (lib.sort (a: b: lib.stringLength a < lib.stringLength b) mounts)};
+      buildsOffSystemDisk =
+        host:
+        let
+          # Nix builds in /nix/var/nix/builds without the setting.
+          buildDir = host.nix.settings.build-dir or "/nix/var/nix/builds";
+          fileSystem = fileSystemOf host buildDir;
+        in
+        fileSystem.device != host.fileSystems."/".device
+        && lib.elem buildDir (host.systemd.services.nix-daemon.unitConfig.WantsMountsFor or [ ]);
     in
     {
       checks = {
@@ -93,6 +110,10 @@ in
           {
             assertion = lib.all swapsToZramFirst zarosLayouts;
             message = "Zaros must swap to zram before its disk swap, with swappiness above 100.";
+          }
+          {
+            assertion = lib.all buildsOffSystemDisk zarosLayouts;
+            message = "Zaros's nix-daemon must build on a disk other than the system disk and wait for its mount.";
           }
         ];
       };
