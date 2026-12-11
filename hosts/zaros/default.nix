@@ -46,6 +46,7 @@
     nvidia
     rgb
     virtualization
+    zram
   ];
 
   home-manager.users.${config.my.user.name}.imports = with self.modules.homeManager; [

@@ -3,6 +3,7 @@ let
   saradomin = self.nixosConfigurations.saradomin.config;
   vm = self.nixosConfigurations.saradomin-vm.config;
   zaros = self.nixosConfigurations.zaros.config;
+  zarosBtrfs = self.nixosConfigurations.zaros-btrfs.config;
   macbook = self.darwinConfigurations.macbook.config;
   homeOf = host: host.home-manager.users.${host.my.user.name};
 in
@@ -34,6 +35,17 @@ in
         && !host.services.displayManager.sddm.enable
         && !host.services.greetd.enable;
       editor = host: (homeOf host).my.neovim.package.outPath;
+      # Both system-disk layouts of zaros.
+      zarosLayouts = [
+        zaros
+        zarosBtrfs
+      ];
+      # A null priority leaves the kernel to assign a negative one.
+      swapsToZramFirst =
+        host:
+        host.zramSwap.enable
+        && lib.all (swap: swap.priority == null || swap.priority < host.zramSwap.priority) host.swapDevices
+        && host.boot.kernel.sysctl."vm.swappiness" > 100;
     in
     {
       checks = {
@@ -74,6 +86,13 @@ in
           {
             assertion = headless saradomin && headless vm;
             message = "Servers must stay headless.";
+          }
+        ];
+
+        zaros-disks = mkAssertCheck "zaros-disks" [
+          {
+            assertion = lib.all swapsToZramFirst zarosLayouts;
+            message = "Zaros must swap to zram before its disk swap, with swappiness above 100.";
           }
         ];
       };
