@@ -63,6 +63,55 @@ in
         in
         fileSystem.device != host.fileSystems."/".device
         && lib.elem buildDir (host.systemd.services.nix-daemon.unitConfig.WantsMountsFor or [ ]);
+      # Every tmpfiles rule of a host as { type, path, age }.
+      tmpfilesRules =
+        host:
+        lib.concatLists (
+          lib.mapAttrsToList (
+            _: paths:
+            lib.concatLists (
+              lib.mapAttrsToList (
+                path: types:
+                lib.mapAttrsToList (type: rule: {
+                  inherit path type;
+                  inherit (rule) age;
+                }) types
+              ) paths
+            )
+          ) host.systemd.tmpfiles.settings
+        )
+        ++ map (
+          line:
+          let
+            fields = lib.filter (field: lib.isString field && field != "") (builtins.split "[[:space:]]+" line);
+          in
+          {
+            type = lib.elemAt fields 0;
+            path = lib.elemAt fields 1;
+            age = if lib.length fields > 5 then lib.elemAt fields 5 else "-";
+          }
+        ) host.systemd.tmpfiles.rules;
+      # The reinstall staging of docs/installer.md. No rule may create, write
+      # or clean anything in it, nor remove or age out a directory above it.
+      staging = "/mnt/games/migration";
+      reachesStaging =
+        rule:
+        let
+          inside = rule.path == staging || lib.hasPrefix "${staging}/" rule.path;
+          above = rule.path == "/" || lib.hasPrefix "${rule.path}/" staging;
+          cleans =
+            lib.elem (lib.substring 0 1 rule.type) [
+              "D"
+              "e"
+              "r"
+              "R"
+            ]
+            || !(lib.elem rule.age [
+              "-"
+              ""
+            ]);
+        in
+        inside || (above && cleans);
     in
     {
       checks = {
@@ -114,6 +163,10 @@ in
           {
             assertion = lib.all buildsOffSystemDisk zarosLayouts;
             message = "Zaros's nix-daemon must build on a disk other than the system disk and wait for its mount.";
+          }
+          {
+            assertion = lib.all (host: !lib.any reachesStaging (tmpfilesRules host)) zarosLayouts;
+            message = "No tmpfiles rule of zaros may create, write or clean anything in the reinstall staging ${staging}.";
           }
         ];
       };
