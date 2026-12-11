@@ -255,6 +255,14 @@ difference with `nix-diff`.
 cross-host activation requires `DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1`. Rollback
 never accepts cross-host overrides. There is no CI; run the checks locally.
 
+On zaros, heavy jobs such as `nix copy`, `mkfs`, disk images and VMs stay off
+the system disk. Their work files go under `/mnt/games/zaros-scratch` and
+rehearsal evidence under `/mnt/games/nix-config-evidence`, never in `/tmp` or
+the home. Run each job through `systemd-run --user -p MemoryHigh=4G`, and give
+a VM `-m 4096 -smp 4`. Pass `-E TMPDIR=/mnt/games/zaros-scratch` to a job that
+creates its own temporary directory, as `vmWithDisko` does. A rehearsal never
+writes to `/mnt/games/migration`, the reinstall staging of `docs/installer.md`.
+
 Agents must finish formatting, evaluation and affected-closure builds before
 claiming a configuration is ready. Activation (`switch`, `test`, `boot`), rollback,
 reboot, remote deployment and session-interrupting service restarts require

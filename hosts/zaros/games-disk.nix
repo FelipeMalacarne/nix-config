@@ -2,6 +2,11 @@
 let
   games = config.fileSystems."/mnt/games".mountPoint;
   buildDir = "${games}/nix-build";
+  user = config.my.user.name;
+  owner = {
+    inherit user;
+    inherit (config.users.users.${user}) group;
+  };
 in
 {
   # The system disk, a DRAM-less QLC NVMe, stalls under sustained writes. The
@@ -20,6 +25,14 @@ in
     ${buildDir}.d = {
       user = "root";
       group = "root";
+      mode = "0755";
+    };
+    # Work directories of heavy jobs: disk images, VM disks and binary caches.
+    "${games}/zaros-scratch".d = owner // {
+      mode = "0700";
+    };
+    # What the nix-config rehearsals record.
+    "${games}/nix-config-evidence".d = owner // {
       mode = "0755";
     };
   };
