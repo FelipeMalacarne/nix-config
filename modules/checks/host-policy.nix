@@ -155,6 +155,14 @@ in
           }
         ];
 
+        # Evaluation only: building the VM would build the layout's disk image.
+        zaros-btrfs-vm = mkAssertCheck "zaros-btrfs-vm" [
+          {
+            assertion = lib.hasSuffix ".drv" zarosBtrfs.system.build.vmWithDisko.drvPath;
+            message = "The zaros-btrfs layout must still evaluate as a vmWithDisko VM.";
+          }
+        ];
+
         zaros-disks = mkAssertCheck "zaros-disks" [
           {
             assertion = lib.all swapsToZramFirst zarosLayouts;

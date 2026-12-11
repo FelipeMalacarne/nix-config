@@ -1,6 +1,6 @@
-{ config, ... }:
+{ config, lib, ... }:
 let
-  games = config.fileSystems."/mnt/games".mountPoint;
+  games = "/mnt/games";
   buildDir = "${games}/nix-build";
   user = config.my.user.name;
   owner = {
@@ -8,11 +8,11 @@ let
     inherit (config.users.users.${user}) group;
   };
 in
-{
-  # The system disk, a DRAM-less QLC NVMe, stalls under sustained writes. The
-  # games disk takes the heavy ones. tmpfiles rules here only create
-  # directories: none may clean the reinstall staging in ${games}/migration.
-
+# The system disk, a DRAM-less QLC NVMe, stalls under sustained writes. The
+# games disk takes the heavy ones. tmpfiles rules here only create
+# directories: none may clean the reinstall staging in ${games}/migration.
+# A VM variant replaces fileSystems and has no games disk.
+lib.mkIf (config.fileSystems ? ${games}) {
   # Only the build's temporary directory moves; its sandbox chroot and outputs
   # stay in /nix/store.
   nix.settings.build-dir = buildDir;
