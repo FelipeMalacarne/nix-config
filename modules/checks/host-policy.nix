@@ -92,26 +92,56 @@ in
           }
         ) host.systemd.tmpfiles.rules;
       # The reinstall staging of docs/installer.md. No rule may create, write
-      # or clean anything in it, nor remove or age out a directory above it.
+      # or clean anything in it, and a rule on a directory above it may only
+      # create that directory or change the directory alone.
       staging = "/mnt/games/migration";
+      components = path: lib.filter (part: part != "") (lib.splitString "/" path);
+      # Compares one path component the way a tmpfiles glob matches it.
+      matches =
+        pattern: name:
+        builtins.match (lib.replaceStrings [ "\\*" "\\?" ] [ "[^/]*" "[^/]" ] (
+          lib.escapeRegex pattern
+        )) name != null;
       reachesStaging =
         rule:
         let
-          inside = rule.path == staging || lib.hasPrefix "${staging}/" rule.path;
-          above = rule.path == "/" || lib.hasPrefix "${rule.path}/" staging;
-          cleans =
-            lib.elem (lib.substring 0 1 rule.type) [
-              "D"
-              "e"
-              "r"
-              "R"
+          ruleParts = components rule.path;
+          stagingParts = components staging;
+          shared = lib.min (lib.length ruleParts) (lib.length stagingParts);
+          overlaps = lib.all (i: matches (lib.elemAt ruleParts i) (lib.elemAt stagingParts i)) (
+            lib.range 0 (shared - 1)
+          );
+          inside = lib.length ruleParts >= lib.length stagingParts;
+          # Modifiers such as ! and - change only when a rule runs.
+          type = lib.replaceStrings [ "!" "-" "=" "~" "^" "$" ] [ "" "" "" "" "" "" ] rule.type;
+          exclusion = lib.elem type [
+            "x"
+            "X"
+          ];
+          # Without + or an age, these leave an existing directory's contents alone.
+          leavesContents =
+            lib.elem type [
+              "d"
+              "v"
+              "q"
+              "Q"
+              "a"
+              "a+"
+              "z"
+              "h"
+              "t"
+              "L"
+              "C"
             ]
-            || !(lib.elem rule.age [
+            && lib.elem rule.age [
               "-"
               ""
-            ]);
+            ];
         in
-        inside || (above && cleans);
+        overlaps && !exclusion && (inside || !leavesContents);
+      stagingRules = lib.unique (
+        lib.concatMap (host: lib.filter reachesStaging (tmpfilesRules host)) zarosLayouts
+      );
     in
     {
       checks = {
@@ -173,8 +203,10 @@ in
             message = "Zaros's nix-daemon must build on a disk other than the system disk and wait for its mount.";
           }
           {
-            assertion = lib.all (host: !lib.any reachesStaging (tmpfilesRules host)) zarosLayouts;
-            message = "No tmpfiles rule of zaros may create, write or clean anything in the reinstall staging ${staging}.";
+            assertion = stagingRules == [ ];
+            message = "No tmpfiles rule of zaros may create, write or clean anything in the reinstall staging ${staging}: ${
+              lib.concatMapStringsSep ", " (rule: "${rule.type} ${rule.path}") stagingRules
+            }.";
           }
         ];
       };
