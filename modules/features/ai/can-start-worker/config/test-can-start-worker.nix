@@ -31,24 +31,26 @@ pkgs.runCommand "can-start-worker" { nativeBuildInputs = [ pkgs.procps ]; } ''
   # milliseconds writing, in flight, milliseconds busy and weighted time.
   diskline() { echo "259 0 $1 0 0 0 0 $2 0 0 $3 0 $4 0"; }
 
-  # A calm machine. / is on the decoy nvme1n1; /nix is a Btrfs subvolume on
-  # LUKS (dm-0) over nvme9n1p2.
+  # A calm machine. / and /nix are on the decoy nvme1n1; /nix/store is a Btrfs
+  # subvolume on LUKS (dm-0) over nvme9n1p2.
   calm() {
     export FIXTURE="$TMPDIR/$1"
     local proc="$FIXTURE/proc" sys="$FIXTURE/sys"
     app="$sys/fs/cgroup/user.slice/user-$uid.slice/user@$uid.service/app.slice"
     mkdir -p "$proc/self" "$proc/pressure" "$proc/1" "$proc/2" \
-      "$sys/class/block" "$sys/devices/pci/nvme9n1/nvme9n1p2" \
+      "$sys/class/block" "$sys/devices/pci/nvme9n1/nvme9n1p2" "$sys/devices/pci/nvme1n1/nvme1n1p2" \
       "$sys/devices/virtual/block/dm-0/slaves" \
       "$app/steam.service" "$app/run-p1-i1.service" "$app/orca-daemon-1.scope"
     cat > "$proc/self/mountinfo" <<'MOUNTS'
   22 1 259:6 / / rw,relatime shared:1 - ext4 /dev/nvme1n1p2 rw
   23 22 0:5 / /proc rw,nosuid shared:2 - proc proc rw
-  30 22 0:31 /nix /nix rw,relatime shared:5 - btrfs /dev/dm-0 rw,subvol=/nix
+  29 22 259:6 /nix /nix rw,relatime shared:4 - ext4 /dev/nvme1n1p2 rw
+  30 29 0:31 /store /nix/store ro,relatime shared:5 - btrfs /dev/dm-0 rw,subvol=/store
   MOUNTS
-    touch "$sys/devices/pci/nvme9n1/nvme9n1p2/partition" \
+    touch "$sys/devices/pci/nvme9n1/nvme9n1p2/partition" "$sys/devices/pci/nvme1n1/nvme1n1p2/partition" \
       "$sys/devices/virtual/block/dm-0/slaves/nvme9n1p2"
     ln -s ../../devices/pci/nvme9n1/nvme9n1p2 "$sys/class/block/nvme9n1p2"
+    ln -s ../../devices/pci/nvme1n1/nvme1n1p2 "$sys/class/block/nvme1n1p2"
     ln -s ../../devices/virtual/block/dm-0 "$sys/class/block/dm-0"
     { diskline nvme1n1 1000 1000 1000; diskline nvme9n1 1000 1000 1000; } > "$proc/diskstats"
     echo 'pswpin 100' > "$proc/vmstat"

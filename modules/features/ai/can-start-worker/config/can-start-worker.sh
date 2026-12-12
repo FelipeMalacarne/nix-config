@@ -19,12 +19,13 @@ avg60() {
   awk '$1 == "some" { split($3, a, "="); if (a[2] > max) max = a[2] } END { printf "%.2f\n", max }' "$@" /dev/null
 }
 
-# The whole disk under /nix, through device-mapper and partitions. NVMe names
-# follow probe order, and the Btrfs reinstall moves /nix to a subvolume.
-nix_disk() {
+# The whole disk under /nix/store, through device-mapper and partitions. NVMe
+# names follow probe order, and the Btrfs reinstall moves /nix to a subvolume.
+store_disk() {
   local name slaves
-  name=$(awk '$5 == "/" || $5 == "/nix" { source[$5] = $(NF - 1) }
-    END { print ("/nix" in source) ? source["/nix"] : source["/"] }' "$proc/self/mountinfo")
+  name=$(awk '$5 == "/" || $5 == "/nix" || $5 == "/nix/store" { source[$5] = $(NF - 1) }
+    END { print ("/nix/store" in source) ? source["/nix/store"] : ("/nix" in source) ? source["/nix"] : source["/"] }' \
+    "$proc/self/mountinfo")
   name=$(basename "$(readlink -f "$name")")
   while slaves=("$sys/class/block/$name/slaves/"*) && ((${#slaves[@]})); do
     name=$(basename "${slaves[0]}")
@@ -35,7 +36,7 @@ nix_disk() {
   echo "$name"
 }
 
-disk=$(nix_disk)
+disk=$(store_disk)
 # Writes completed, milliseconds spent writing, milliseconds busy.
 diskstats() {
   awk -v disk="$disk" '$3 == disk { print $8, $11, $13; found = 1 } END { if (!found) print 0, 0, 0 }' "$proc/diskstats"
