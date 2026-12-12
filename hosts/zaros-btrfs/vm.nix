@@ -1,4 +1,7 @@
-{ lib, ... }:
+{ config, lib, ... }:
+let
+  workspaces = "/home/${config.my.user.name}/orca/workspaces";
+in
 {
   # Boots the layout in QEMU, reachable with ssh -p 2222 felipe@localhost:
   #   systemd-run --user --pty --same-dir -p MemorySwapMax=0 -p MemoryHigh=5G \
@@ -20,6 +23,10 @@
     };
     # QEMU has no NVIDIA GPU, and the VM replaces the nvidia video driver.
     hardware.nvidia-container-toolkit.enable = lib.mkForce false;
+    # The VM mounts only Disko's filesystems. Orca's bind is not one.
+    virtualisation.fileSystems.${workspaces} = {
+      inherit (config.fileSystems.${workspaces}) device fsType options;
+    };
     # Lets checks run over SSH. The VM holds no secrets.
     security.sudo.wheelNeedsPassword = false;
   };
