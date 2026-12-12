@@ -41,6 +41,10 @@ without the disk:
 `hosts/zaros/storage.nix` points each service at its area. Docker, the
 nix-daemon and Ollama start only when their area is mounted
 (`RequiresMountsFor`), so a missing data disk never fills the system disk.
+The Docker and nix-daemon sockets wait for it too. Without the disk, zaros
+boots 10 seconds later, when the device times out, and `docker` and `nix`
+fail at once. The Home Manager activation fails as well, and the files of
+the last activation stay in place.
 New files in the Docker volumes, where the Postgres of mapa-do-acerto and
 the MongoDB of LunaGC run, and in `/data/vm` inherit No_COW from their
 directory.
