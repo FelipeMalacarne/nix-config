@@ -145,10 +145,10 @@ the ROMs, the recomps and the pictures. Their check compares content.
 ```sh
 sudo rsync -aHAXx --exclude=/nix-build/ --exclude=/zaros-scratch/ --exclude=/lost+found/ \
     /mnt/games/ /media/hd4tb/games/ &&
-  [ -z "$(sudo rsync -aHAXxn --itemize-changes --exclude=/nix-build/ --exclude=/zaros-scratch/ \
-    --exclude=/lost+found/ /mnt/games/ /media/hd4tb/games/)" ] &&
-  [ -z "$(sudo rsync -aHAXxnc --itemize-changes /mnt/games/roms /mnt/games/recomps \
-    /mnt/games/Pictures /media/hd4tb/games/)" ] && echo COPY-OK
+  out=$(sudo rsync -aHAXxn --itemize-changes --exclude=/nix-build/ --exclude=/zaros-scratch/ \
+    --exclude=/lost+found/ /mnt/games/ /media/hd4tb/games/) && [ -z "$out" ] &&
+  out=$(sudo rsync -aHAXxnc --itemize-changes /mnt/games/roms /mnt/games/recomps \
+    /mnt/games/Pictures /media/hd4tb/games/) && [ -z "$out" ] && echo COPY-OK
 ```
 
 Go on only if it prints `COPY-OK`.
@@ -213,15 +213,21 @@ mv ~/repos ~/repos.nv2 && mv ~/orca/workspaces ~/orca/workspaces.nv2 &&
 ### 1.7 Switch
 
 The pre-switch checks run first, before the system profile changes. They
-refuse when the data disk is not Btrfs.
+refuse when the data disk is not Btrfs. The block records the current
+generation in `~/fel64-step1/previous` for going back.
 
 ```sh
 system=$(readlink -f ~/fel64-step1/toplevel)
 sudo "$system/bin/switch-to-configuration" check &&
+  readlink /nix/var/nix/profiles/system | sed 's/^system-\([0-9]*\)-link$/\1/' > ~/fel64-step1/previous &&
   sudo nix-env -p /nix/var/nix/profiles/system --set "$system" &&
-  sudo "$system/bin/switch-to-configuration" switch &&
-  sudo systemctl start docker.socket docker.service && echo SWITCH-OK
+  { sudo "$system/bin/switch-to-configuration" switch; rc=$?; [ "$rc" = 0 ] || [ "$rc" = 4 ]; } &&
+  sudo systemctl start docker.socket docker.service && echo "SWITCH-OK rc=$rc"
 ```
+
+The switch exits with 4 when it has switched but some unit failed to start,
+even an unrelated one. `systemctl --failed` lists them. The block goes on in
+that case, and any other code stops it.
 
 The switch mounts the new areas after systemd-tmpfiles has run, so
 `data-disk-areas.service` and `ollama-models.service` set the areas' owners
@@ -256,12 +262,26 @@ games. Then run `task up` in mapa-do-acerto and open an Orca worktree.
 
 Going back keeps what you wrote on the data disk since step 1.6. It copies the
 games to the external disk and the other areas to their old copies on the
-system disk, switches to the previous system, and recreates the ext4 data
-disk from the external disk. It works until step 1.9 deletes the old copies.
-Run it on the text console, with the session logged out as in step 1.4.
+system disk, switches to the generation that step 1.7 recorded, and recreates
+the ext4 data disk from the external disk. It works until step 1.9 deletes the
+old copies. Run it on the text console, with the session logged out as in
+step 1.4.
+
+It does not keep `/data/vm`, `/data/models`, `/data/scratch` outside
+`evidence` or `/data/work` outside `orca`. Copy what you need from them by
+hand first.
+
+The copies use `--delete`, so an area that is not mounted would empty its
+copy. The block first checks that each source is its subvolume of the data
+disk, and stops otherwise.
 
 ```sh
-sudo mkdir -p /media/hd4tb && { mountpoint -q /media/hd4tb || sudo mount LABEL=hd4tb /media/hd4tb; } &&
+mounted() { [ "$(findmnt -rn -M "$1" -S PARTLABEL=disk-storage-data -o FSROOT)" = "$2" ] ||
+  { echo "$1 is not $2 of the data disk: stop." >&2; return 1; }; }
+mounted /data/games /@games && mounted /data/scratch /@scratch &&
+  mounted /data/containers /@containers && mounted ~/repos /@repos &&
+  mounted ~/orca/workspaces /@work/orca &&
+  sudo mkdir -p /media/hd4tb && { mountpoint -q /media/hd4tb || sudo mount LABEL=hd4tb /media/hd4tb; } &&
   sudo systemctl stop docker.socket docker.service &&
   sudo rsync -aHAX --delete --exclude=/nix-config-evidence/ /data/games/ /media/hd4tb/games/ &&
   sudo rsync -aHAX --delete /data/scratch/evidence/ /media/hd4tb/games/nix-config-evidence/ &&
@@ -274,7 +294,7 @@ Go on only if it prints `SAVED-OK`. The previous system may refuse to
 activate on the Btrfs data disk, and `NIXOS_NO_CHECK=1` skips that check:
 
 ```sh
-sudo nix-env -p /nix/var/nix/profiles/system --rollback &&
+sudo nix-env -p /nix/var/nix/profiles/system --switch-generation "$(cat ~/fel64-step1/previous)" &&
   sudo env NIXOS_NO_CHECK=1 /nix/var/nix/profiles/system/bin/switch-to-configuration switch &&
   rmdir ~/repos ~/orca/workspaces ~/.cache &&
   mv ~/repos.nv2 ~/repos && mv ~/orca/workspaces.nv2 ~/orca/workspaces && mv ~/.cache.nv2 ~/.cache &&
@@ -315,7 +335,9 @@ sudo rm -rf /var/lib/docker /var/lib/ollama/models
 df -h /
 ```
 
-Keep the copy on the external disk until step 2 is over.
+The cache variables apply on the macbook too, so delete `~/go/pkg/mod`,
+`~/.npm` and the old pnpm store there as well. Keep the copy on the external
+disk until step 2 is over.
 
 ## Step 2: reinstall without network
 
@@ -422,7 +444,8 @@ systemctl --user stop claude-remote-control.service
 sudo rsync -aHAXx /home "$staging/data/" &&
   sudo rsync -aHAX --relative /var/lib/tailscale /var/lib/bluetooth /var/lib/libvirt \
     /etc/NetworkManager/system-connections "$staging/data/" &&
-  [ -z "$(sudo rsync -aHAXxn --itemize-changes /home "$staging/data/")" ] && echo HOME-OK
+  out=$(sudo rsync -aHAXxn --itemize-changes /home "$staging/data/") && [ -z "$out" ] &&
+  echo HOME-OK
 ```
 
 Go on only if it prints `HOME-OK`, and do not log in to the graphical session
@@ -459,10 +482,14 @@ Go on only if it prints `COPY-OK`. Then shut down and boot the installer.
 
 Boot the installer in UEFI mode. Nothing is erased in this step, and a reboot
 returns to the old system. Mount the staging subvolume at `/staging`, outside
-`/mnt`, because the Disko script unmounts everything under `/mnt` first. If
-the data disk does not mount, open the external disk's container there
-instead, which holds the same `migration` directory, and skip the `mount` line
-below:
+`/mnt`, because the Disko script unmounts everything under `/mnt` first.
+
+If the data disk does not mount, stop here and reboot into the old system:
+nothing is erased yet. Step 2.3 formats and mounts the data disk too, so it
+cannot run without it, and its block stops before the Disko script when the
+data disk is missing. If the data disk mounts but its staging is damaged,
+open the external disk's container instead, which holds the same `migration`
+directory, and skip the `mount` line below:
 
 ```sh
 mkdir -p /hd4tb /staging
@@ -486,6 +513,7 @@ nix copy --no-check-sigs --from file:///staging/migration/cache "$disko"
 grep -m1 '^for dev in' "$(readlink -f "$disko")"
 ls -l /dev/disk/by-path/
 lsblk -o NAME,MODEL,SIZE,MOUNTPOINTS
+blkid /dev/disk/by-partlabel/disk-storage-data
 # The host state and the data that step 2.3 restores, and the boot mode:
 host=/staging/migration/host
 data=/staging/migration/data
@@ -506,6 +534,8 @@ Go on only if all of these are true:
   partition, filesystem and subvolumes, it only rewrites the partition's GPT
   entry with the same name and type and a new partition UUID, which nothing
   mounts by. The kernel may warn that it still uses the old partition table.
+- `blkid` shows the data disk's partition with `LABEL="data"` and
+  `TYPE="btrfs"`.
 - The disk mounted at `/staging` is another disk.
 - The first `ls` listed every file, and `keys.txt` is not empty.
 - The second `ls` listed every directory. The Disko script erases `/home` and
@@ -527,11 +557,15 @@ The block stops at the first command that fails, and prints `INSTALL-OK` only
 when every command succeeded. It stops before the Disko script when `host`,
 `data`, `disko` or `system` is empty, for example in a new shell after the SSH
 session dropped, and every later line stops on an empty variable too. Run
-step 2.2 again in that shell first.
+step 2.2 again in that shell first. It also stops before the Disko script
+when the data disk's partition is missing or not Btrfs: the script would erase
+the system disk and then fail on the data disk, or format it.
 
 ```sh
 # Erases the system disk without asking, then mounts the new layout on /mnt.
 : "${host:?}" "${data:?}" "${disko:?}" "${system:?}" &&
+  { [ "$(blkid -s TYPE -o value /dev/disk/by-partlabel/disk-storage-data)" = btrfs ] ||
+    { echo "The data disk is missing or not Btrfs: reboot into the old system." >&2; false; }; } &&
   "${disko:?}" &&
   rsync -aHAX "${host:?}/etc" "${host:?}/var" /mnt/ &&
   rsync -aHAX "${data:?}/etc" "${data:?}/var" /mnt/ &&
@@ -548,7 +582,7 @@ stops earlier, boot the installer again and repeat from step 2.2. Keep
 
 To go back before the block runs, reboot into the old system. After the
 Disko script, the old system disk is gone: run step 2.3 again, from the
-external disk's copy if the data disk's staging is damaged.
+external disk's container if the data disk's staging is damaged.
 
 ### 2.4 Delete the staged host state
 
