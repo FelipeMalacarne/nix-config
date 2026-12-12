@@ -11,21 +11,23 @@ Zaros has two NVMe disks. The system disk, a 1 TB KINGSTON SNV2S1000G at
 `pci-0000:10:00.0-nvme-1`, is DRAM-less QLC and stalls under sustained writes.
 It keeps only `/`, `/nix` and `/home`. The data disk, a 2 TB KINGSTON
 SNV3S2000G at `pci-0000:02:00.0-nvme-1`, takes every heavy write. Two steps
-move zaros to that layout, and each has its own output:
+move zaros to that layout, and each has its own output. Everything on the
+data disk lives under `/data`, except `~/repos` and `~/.cache`.
 
 | Output | System disk | Data disk | Applied by |
 | --- | --- | --- | --- |
-| `zaros` | installed ext4 | installed ext4 at `/mnt/games` | today |
+| `zaros` | installed ext4 | installed ext4 at `/mnt/games`, `hosts/zaros/data-disk-ext4.nix` | today |
 | `zaros-data-btrfs` | installed ext4 | Btrfs, `hosts/zaros/data-disk.nix` | step 1, `switch` |
 | `zaros-btrfs` | Btrfs, `hosts/zaros/disk.nix` | Btrfs, as in step 1 | step 2, reinstall |
 
 `hosts/zaros/data-disk.nix` declares the data disk's areas without naming a
-service. Every area is a Btrfs subvolume with `compress=zstd:1`, `noatime`
-and `nofail`, so zaros boots without the disk:
+service. The Btrfs filesystem has the label `data`. Every area is a
+subvolume with `compress=zstd:1`, `noatime` and `nofail`, so zaros boots
+without the disk:
 
 | Subvolume | Mount point | Holds |
 | --- | --- | --- |
-| `@games` | `/mnt/games` | The Steam library and the other games, at the path Steam knows |
+| `@games` | `/data/games` | The Steam library, Hydra, the ROMs and the recomps |
 | `@repos` | `~/repos` | Repositories, with Snapper: 12 hourly and 3 daily snapshots |
 | `@repos-snapshots` | `~/repos/.snapshots` | Those snapshots |
 | `@cache` | `~/.cache` | Caches, with the Go module, npm and pnpm stores |
@@ -194,8 +196,19 @@ docker info -f '{{.DockerRootDir}}'
 sudo lsattr -d /data/containers/docker/volumes/*/_data /data/vm
 ```
 
-Log in to the graphical session, start Steam and one game, run `task up` in
-mapa-do-acerto and open an Orca worktree.
+The games moved from `/mnt/games` to `/data/games`, so the applications that
+keep a path there need it changed by hand. This repository sets none of
+these paths. Log in to the graphical session and change them:
+
+- Steam: in Settings > Storage, add the library `/data/games/SteamLibrary`
+  and remove the one in `/mnt/games`. Then start one game.
+- Hydra Launcher: set the download folder to `/data/games/hydra/downloads`.
+- Cemu: in the game paths, replace `/mnt/games` with `/data/games`.
+- Longshot: open the Ocarina of Time ROM again from `/data/games/roms`.
+- qBittorrent: save new downloads in `/data/games/Downloads`.
+
+`/data/games/recomps` replaces `/mnt/games/recomps` for RecompLauncher's
+games. Then run `task up` in mapa-do-acerto and open an Orca worktree.
 
 To go back, switch to the previous system, which mounts the data disk by the
 old ext4 UUID and finds nothing there. Then restore the old names and the
@@ -231,7 +244,7 @@ df -h /
 
 Keep the copy on the external disk until step 2 is over. Then make the step
 permanent in this repository: `zaros` imports `hosts/zaros/data-disk.nix` and
-`hosts/zaros/storage.nix`, `hosts/zaros/games-disk.nix` and the
+`hosts/zaros/storage.nix`, `hosts/zaros/data-disk-ext4.nix` and the
 `zaros-data-btrfs` output go, and the heavy jobs of `AGENTS.md` move to
 `/data/scratch` and `/data/vm`.
 

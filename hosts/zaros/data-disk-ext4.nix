@@ -8,13 +8,13 @@ let
     inherit (config.users.users.${user}) group;
   };
 in
-# The 2 TB KINGSTON SNV3S2000G as installed, one ext4 filesystem. Step 1 of
-# docs/installer.md replaces it with ./data-disk.nix and ./storage.nix, and
-# then removes this file.
+# The data disk, the 2 TB KINGSTON SNV3S2000G, as installed: one ext4
+# filesystem at /mnt/games. Step 1 of docs/installer.md replaces this file
+# with ./data-disk.nix and ./storage.nix, and then removes it.
 #
 # The system disk, a DRAM-less QLC NVMe, stalls under sustained writes. The
-# games disk takes the heavy ones. tmpfiles rules here only create
-# directories. A VM variant replaces fileSystems and has no games disk.
+# data disk takes the heavy ones. tmpfiles rules here only create
+# directories. A VM variant replaces fileSystems and has no data disk.
 lib.mkMerge [
   {
     fileSystems.${games} = {
@@ -32,10 +32,10 @@ lib.mkMerge [
     # Only the build's temporary directory moves; its sandbox chroot and outputs
     # stay in /nix/store.
     nix.settings.build-dir = buildDir;
-    # Without the games disk, the daemon still starts and builds on the system disk.
+    # Without the data disk, the daemon still starts and builds on the system disk.
     systemd.services.nix-daemon.unitConfig.WantsMountsFor = [ buildDir ];
 
-    systemd.tmpfiles.settings.games-disk = {
+    systemd.tmpfiles.settings.data-disk-ext4 = {
       # Like /nix/var/nix/builds. Nix warns against a world-writable build dir:
       # together with other flaws, it has let builds escape the sandbox.
       ${buildDir}.d = {

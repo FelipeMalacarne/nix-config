@@ -7,7 +7,7 @@
     ./desktop.nix
     ./power.nix
     ./backups.nix
-    ./games-disk.nix
+    ./data-disk-ext4.nix
     # profiles
     base
     desktop

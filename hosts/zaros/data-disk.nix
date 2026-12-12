@@ -47,9 +47,12 @@ in
         size = "100%";
         content = {
           type = "btrfs";
+          extraArgs = [
+            "-L"
+            "data"
+          ];
           subvolumes = {
-            # Steam's library path stays the same.
-            "@games" = area "/mnt/games";
+            "@games" = area "/data/games";
             "@repos" = area "${home}/repos";
             "@repos-snapshots" = area "${home}/repos/.snapshots";
             "@cache" = area "${home}/.cache";
@@ -97,7 +100,7 @@ in
   services.btrfs.autoScrub = {
     enable = true;
     interval = "monthly";
-    fileSystems = [ "/mnt/games" ];
+    fileSystems = [ "/data/games" ];
   };
 
   # Activating this layout while the disk still holds the ext4 filesystem
