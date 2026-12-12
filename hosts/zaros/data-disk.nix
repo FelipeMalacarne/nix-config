@@ -89,7 +89,7 @@ in
       mode = "0755";
     };
     "/data/scratch".d = owner // {
-      mode = "0755";
+      mode = "0700";
     };
     "/data/vm" = {
       d = owner // {
@@ -98,6 +98,22 @@ in
       # Disk images rewrite their blocks in place. New files inherit No_COW
       # from the directory; it does not change files that already hold data.
       h.argument = "+C";
+    };
+  };
+
+  # tmpfiles runs before the areas are mounted: at boot it races the nofail
+  # mounts, and a switch mounts new filesystems after it. Its rules would land
+  # on the system disk, below the mount points. This applies them again once
+  # every area they name is mounted.
+  systemd.services.data-disk-areas = {
+    description = "Owners and attributes of the data disk's areas";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.RequiresMountsFor = lib.attrNames config.systemd.tmpfiles.settings.data-disk;
+    restartTriggers = [ config.environment.etc."tmpfiles.d".source ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${config.systemd.package}/bin/systemd-tmpfiles --create /etc/tmpfiles.d/data-disk.conf";
     };
   };
 

@@ -98,6 +98,13 @@ in
         onDataDisk host path
         && requires host.systemd.services.${service}
         && (host.systemd.sockets ? ${service} -> requires host.systemd.sockets.${service});
+      # tmpfiles runs before the data disk's mounts, so whoever needs a rule on
+      # the data disk applies its rules file again once the mount is there.
+      reappliesTmpfiles =
+        host: service: name:
+        lib.any (lib.hasSuffix "systemd-tmpfiles --create /etc/tmpfiles.d/${name}.conf") (
+          lib.toList (host.systemd.services.${service}.serviceConfig.ExecStartPre or [ ])
+        );
       noCow =
         host: path:
         lib.any (rules: (rules.${path}.h.argument or "") == "+C") (
@@ -306,6 +313,27 @@ in
               host: noCow host "${dockerData host}/volumes" && noCow host "/data/vm"
             ) dataDiskLayouts;
             message = "The Docker volumes, where the databases run, and the VM area must be No_COW.";
+          }
+          {
+            assertion = lib.all (
+              host:
+              let
+                areas = host.systemd.services.data-disk-areas;
+              in
+              lib.hasInfix "/etc/tmpfiles.d/data-disk.conf" areas.serviceConfig.ExecStart
+              &&
+                lib.sort lib.lessThan areas.unitConfig.RequiresMountsFor
+                == lib.sort lib.lessThan (lib.attrNames host.systemd.tmpfiles.settings.data-disk)
+              && reappliesTmpfiles host "docker" "docker"
+              && reappliesTmpfiles host "ollama" "ollama"
+            ) dataDiskLayouts;
+            message = "The tmpfiles rules for the data disk's areas, Docker's volumes and Ollama's models must apply again once their mounts are there.";
+          }
+          {
+            assertion = lib.all (
+              host: lib.hasInfix (dataPartition zarosDataBtrfs) (host.system.preSwitchChecks.dataDiskLayout or "")
+            ) zarosLayouts;
+            message = "Every zaros layout must refuse to activate on the other data disk layout.";
           }
           {
             assertion = systemDisk zarosDataBtrfs == systemDisk zaros;

@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   games = "/mnt/games";
   buildDir = "${games}/nix-build";
@@ -27,6 +32,18 @@ lib.mkMerge [
         "exec"
       ];
     };
+
+    # The mirror of the check in ./data-disk.nix. Once step 1 has made the data
+    # disk Btrfs, this layout would mount none of it and put Docker and the
+    # Nix builds back on the system disk. The partition label is the one
+    # ./data-disk.nix gives it.
+    system.preSwitchChecks.dataDiskLayout = ''
+      part=/dev/disk/by-partlabel/disk-storage-data
+      if [ "$(${pkgs.util-linux}/bin/blkid -s TYPE -o value "$part" 2>/dev/null)" = btrfs ]; then
+        echo "This configuration mounts the data disk as ext4 at ${games}, but $part is Btrfs. Activate zaros-data-btrfs." >&2
+        exit 1
+      fi
+    '';
   }
   (lib.mkIf (config.fileSystems ? ${games}) {
     # Only the build's temporary directory moves; its sandbox chroot and outputs
