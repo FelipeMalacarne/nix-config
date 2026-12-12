@@ -27,7 +27,6 @@ help:
 		'  boot               Activate the selected config on next boot' \
 		'  rollback           Roll back the current system generation' \
 		'  check              Validate the flake without activating anything' \
-		'  check-each         Build each flake check alone, waiting for can-start-worker' \
 		'  eval-check         Fast evaluation-only flake check' \
 		'  fmt-check          Check formatting in CI mode' \
 		'  build-all          Build native NixOS closures (Linux only)' \
@@ -49,7 +48,7 @@ help:
 		'  restic-restore       Restore SNAPSHOT to RESTORE_TARGET' \
 		'  restic-restore-item  Restore ITEM=... from SNAPSHOT to RESTORE_TARGET'
 
-.PHONY: build build-all build-darwin switch test boot rollback check check-each eval-check fmt fmt-check host-validation host-safety local-host-safety platform-safety darwin-platform-safety secrets
+.PHONY: build build-all build-darwin switch test boot rollback check eval-check fmt fmt-check host-validation host-safety local-host-safety platform-safety darwin-platform-safety secrets
 build: host-validation platform-safety
 	nix build ".#nixosConfigurations.$${HOST}.config.system.build.toplevel"
 
@@ -93,9 +92,6 @@ rollback: local-host-safety platform-safety
 
 check:
 	nix flake check '.'
-
-check-each:
-	@bash modules/flake/config/check-each.sh
 
 eval-check:
 	nix flake check --no-build '.'
