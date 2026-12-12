@@ -12,8 +12,8 @@ let
     };
 in
 {
-  # Agents ask `can-start-worker` before a heavy job, such as a build, a VM or
-  # one check of `make check-each`, and wait while it does not answer `sim`.
+  # Agents ask `can-start-worker` before a heavy job, such as `make check`, a
+  # VM or `nix copy`, and wait while it does not answer `sim`.
   flake.modules.homeManager.can-start-worker =
     { pkgs, ... }:
     {

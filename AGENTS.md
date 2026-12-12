@@ -269,6 +269,13 @@ Inside a mount namespace, such as a rehearsal's fake `/mnt/games`, use
 `systemd-run --user --scope`: it stays in that namespace, where a plain
 `systemd-run --user` runs in the host's.
 
+`make check`, `make eval-check` and the other jobs above run one at a time on
+zaros, each started only after `can-start-worker` answers `sim`; on `espere`
+or `não`, ask again later. Run `make check` and `make eval-check` through
+`systemd-run --user --pipe --wait --same-dir -p MemorySwapMax=0` with no
+`MemoryHigh`: the whole flake evaluation passes 10 GB, and under a lower cap it
+only reclaims.
+
 Agents must finish formatting, evaluation and affected-closure builds before
 claiming a configuration is ready. Activation (`switch`, `test`, `boot`), rollback,
 reboot, remote deployment and session-interrupting service restarts require
