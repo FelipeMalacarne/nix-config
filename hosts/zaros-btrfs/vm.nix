@@ -1,10 +1,13 @@
 { lib, ... }:
 {
-  # nix run .#nixosConfigurations.zaros-btrfs.config.system.build.vmWithDisko
-  # boots the layout in QEMU, reachable with ssh -p 2222 felipe@localhost.
+  # Boots the layout in QEMU, reachable with ssh -p 2222 felipe@localhost:
+  #   systemd-run --user --pty --same-dir -p MemorySwapMax=0 -p MemoryHigh=5G \
+  #     -E TMPDIR=/mnt/games/zaros-scratch -- \
+  #     nix run .#nixosConfigurations.zaros-btrfs.config.system.build.vmWithDisko
+  # The script keeps its disk overlays in TMPDIR, here off the system disk.
   virtualisation.vmVariantWithDisko = {
     virtualisation = {
-      memorySize = 8192;
+      memorySize = 4096;
       cores = 4;
       graphics = false;
       forwardPorts = [

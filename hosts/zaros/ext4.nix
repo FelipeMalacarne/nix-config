@@ -17,6 +17,10 @@
   };
 
   swapDevices = [
-    { device = "/dev/disk/by-uuid/736bdac5-bc95-48a4-977e-cf74946e1fb6"; }
+    {
+      device = "/dev/disk/by-uuid/736bdac5-bc95-48a4-977e-cf74946e1fb6";
+      # The lowest priority: overflow for zram, which swaps first.
+      priority = 0;
+    }
   ];
 }

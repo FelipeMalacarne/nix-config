@@ -35,7 +35,7 @@ edit together.
 
 | Host | Local settings files |
 |---|---|
-| `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths |
+| `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths, `games-disk.nix` for the Nix build directory and the scratch and evidence directories on the games disk |
 | `zaros-btrfs` | `settings.nix` drops `zaros/ext4.nix`; it is `zaros` with `zaros/disk.nix` (Disko, Btrfs subvolumes) until the system disk is reinstalled |
 | `installer` | `settings.nix` for the installer ISO: flakes, Disko, rsync, ZFS and SSH keys (`nix build .#installer-iso`); [docs/installer.md](docs/installer.md) reinstalls a host with it offline |
 | `macbook` | `desktop.nix` for Firefox profiles and the shortcut to the personal profile |
