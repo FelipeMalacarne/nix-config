@@ -59,6 +59,7 @@
     toolchain-node
     toolchain-python
     # ai
+    can-start-worker
     grafana-mcp
     linear-context-skill
     domain-modeling-skill
