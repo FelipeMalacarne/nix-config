@@ -1,0 +1,113 @@
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  user = config.my.user.name;
+  # users.users.<name>.home would recurse through fileSystems.
+  home = "/home/${user}";
+  disk = config.disko.devices.disk.storage;
+  partition = disk.content.partitions.data.device;
+  # nofail: zaros boots without this disk. A service that keeps its data here
+  # requires the mount instead, so it never writes to the system disk.
+  area = mountpoint: {
+    inherit mountpoint;
+    mountOptions = [
+      "compress=zstd:1"
+      "noatime"
+      "nofail"
+    ];
+  };
+  owner = {
+    inherit user;
+    inherit (config.users.users.${user}) group;
+  };
+in
+{
+  imports = [ inputs.disko.nixosModules.disko ];
+
+  # The areas of the data disk. Each service points at its area itself
+  # (./storage.nix), so the layout names no service.
+  # vmWithDisko boots the first disk by name, so this one sorts after "main".
+  disko.devices.disk.storage = {
+    # PCIe slot of the 2 TB KINGSTON SNV3S2000G. by-id would publish the serial.
+    device = "/dev/disk/by-path/pci-0000:02:00.0-nvme-1";
+    type = "disk";
+    # The Disko script of the system disk's reinstall also formats and mounts
+    # this disk. Its destroy stage must skip it, because it holds the staging.
+    # Step 1 of docs/installer.md wipes it explicitly.
+    destroy = false;
+    imageSize = "8G";
+    content = {
+      type = "gpt";
+      partitions.data = {
+        size = "100%";
+        content = {
+          type = "btrfs";
+          subvolumes = {
+            # Steam's library path stays the same.
+            "@games" = area "/mnt/games";
+            "@repos" = area "${home}/repos";
+            "@repos-snapshots" = area "${home}/repos/.snapshots";
+            "@cache" = area "${home}/.cache";
+            # Worktrees and other build-heavy work trees.
+            "@work" = area "/data/work";
+            "@containers" = area "/data/containers";
+            "@nix-build" = area "/data/nix-build";
+            "@vm" = area "/data/vm";
+            # Local AI models, which can be downloaded again.
+            "@models" = area "/data/models";
+            # Heavy jobs' work files and evidence, and the reinstall staging.
+            "@scratch" = area "/data/scratch";
+          };
+        };
+      };
+    };
+  };
+
+  # Mounting an area under the home before the user exists, as on the first
+  # boot after a reinstall, creates the home as root, and a new subvolume's
+  # root directory belongs to root. Hand them to the user once mounted.
+  systemd.tmpfiles.settings.data-disk = {
+    ${home}.d = owner // {
+      mode = config.users.users.${user}.homeMode;
+    };
+    "${home}/.cache".d = owner // {
+      mode = "0700";
+    };
+    "${home}/repos".d = owner // {
+      mode = "0755";
+    };
+    "/data/scratch".d = owner // {
+      mode = "0755";
+    };
+    "/data/vm" = {
+      d = owner // {
+        mode = "0755";
+      };
+      # Disk images rewrite their blocks in place. New files inherit No_COW
+      # from the directory; it does not change files that already hold data.
+      h.argument = "+C";
+    };
+  };
+
+  services.btrfs.autoScrub = {
+    enable = true;
+    interval = "monthly";
+    fileSystems = [ "/mnt/games" ];
+  };
+
+  # Activating this layout while the disk still holds the ext4 filesystem
+  # would leave every area unmounted. A missing disk passes: zaros runs
+  # without it.
+  system.preSwitchChecks.dataDiskLayout = ''
+    if [ -e ${lib.escapeShellArg disk.device} ] &&
+      [ "$(${pkgs.util-linux}/bin/blkid -s TYPE -o value ${lib.escapeShellArg partition})" != btrfs ]; then
+      echo "This configuration mounts ${partition} as Btrfs, but it is not Btrfs. Run step 1 of docs/installer.md first." >&2
+      exit 1
+    fi
+  '';
+}

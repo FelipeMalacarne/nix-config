@@ -3,6 +3,7 @@ let
   saradomin = self.nixosConfigurations.saradomin.config;
   vm = self.nixosConfigurations.saradomin-vm.config;
   zaros = self.nixosConfigurations.zaros.config;
+  zarosDataBtrfs = self.nixosConfigurations.zaros-data-btrfs.config;
   zarosBtrfs = self.nixosConfigurations.zaros-btrfs.config;
   macbook = self.darwinConfigurations.macbook.config;
   homeOf = host: host.home-manager.users.${host.my.user.name};
@@ -35,9 +36,16 @@ in
         && !host.services.displayManager.sddm.enable
         && !host.services.greetd.enable;
       editor = host: (homeOf host).my.neovim.package.outPath;
-      # Both system-disk layouts of zaros.
+      # The installed layout of zaros, after step 1 and after step 2 of
+      # docs/installer.md.
       zarosLayouts = [
         zaros
+        zarosDataBtrfs
+        zarosBtrfs
+      ];
+      # The layouts with the data disk on Btrfs.
+      dataDiskLayouts = [
+        zarosDataBtrfs
         zarosBtrfs
       ];
       # Disk swap must state its lower priority rather than leave it to the
@@ -63,7 +71,44 @@ in
           fileSystem = fileSystemOf host buildDir;
         in
         fileSystem.device != host.fileSystems."/".device
-        && lib.elem buildDir (host.systemd.services.nix-daemon.unitConfig.WantsMountsFor or [ ]);
+        && lib.elem buildDir (waitsForMount host "nix-daemon");
+      waitsForMount =
+        host: service:
+        let
+          unit = host.systemd.services.${service}.unitConfig;
+        in
+        unit.WantsMountsFor or [ ] ++ unit.RequiresMountsFor or [ ];
+      dataPartition = host: host.disko.devices.disk.storage.content.partitions.data.device;
+      onDataDisk = host: path: (fileSystemOf host path).device == dataPartition host;
+      # The mounts of the data disk, binds of its directories included.
+      dataMounts =
+        host:
+        lib.filter (
+          fs: fs.device == dataPartition host || lib.elem "bind" fs.options && onDataDisk host fs.device
+        ) (lib.attrValues host.fileSystems);
+      dockerData = host: host.virtualisation.docker.daemon.settings.data-root;
+      # A service with its data on the data disk starts only once that is mounted.
+      requiresDataDisk =
+        host: service: path:
+        onDataDisk host path
+        && lib.elem path (host.systemd.services.${service}.unitConfig.RequiresMountsFor or [ ]);
+      noCow =
+        host: path:
+        lib.any (rules: (rules.${path}.h.argument or "") == "+C") (
+          lib.attrValues host.systemd.tmpfiles.settings
+        );
+      systemDisk = host: {
+        swapDevices = map (swap: { inherit (swap) device priority; }) host.swapDevices;
+        fileSystems = lib.mapAttrs (_: fs: { inherit (fs) device fsType options; }) (
+          lib.filterAttrs (
+            mount: _:
+            lib.elem mount [
+              "/"
+              "/boot"
+            ]
+          ) host.fileSystems
+        );
+      };
       # Every tmpfiles rule of a host as { type, path, age }.
       tmpfilesRules =
         host:
@@ -95,7 +140,7 @@ in
       # The reinstall staging of docs/installer.md. No rule may create, write
       # or clean anything in it, and a rule on a directory above it may only
       # create that directory or change the directory alone.
-      staging = "/mnt/games/migration";
+      staging = "/data/scratch/migration";
       components = path: lib.filter (part: part != "") (lib.splitString "/" path);
       # Compares one path component the way a tmpfiles glob matches it.
       matches =
@@ -204,10 +249,61 @@ in
             message = "Zaros's nix-daemon must build on a disk other than the system disk and wait for its mount.";
           }
           {
+            assertion = lib.all (host: onDataDisk host staging) dataDiskLayouts;
+            message = "The reinstall staging ${staging} must live on the data disk, which the reinstall keeps.";
+          }
+          {
             assertion = stagingRules == [ ];
             message = "No tmpfiles rule of zaros may create, write or clean anything in the reinstall staging ${staging}: ${
               lib.concatMapStringsSep ", " (rule: "${rule.type} ${rule.path}") stagingRules
             }.";
+          }
+        ];
+
+        zaros-data-disk = mkAssertCheck "zaros-data-disk" [
+          {
+            assertion = lib.all (host: !host.disko.devices.disk.storage.destroy) dataDiskLayouts;
+            message = "The Disko script must never destroy the data disk: the reinstall of the system disk runs it, and the staging lives there.";
+          }
+          {
+            assertion = lib.all (
+              host:
+              lib.all (
+                fs:
+                lib.elem "nofail" fs.options
+                && (
+                  lib.elem "bind" fs.options
+                  || lib.all (option: lib.elem option fs.options) [
+                    "compress=zstd:1"
+                    "noatime"
+                  ]
+                )
+              ) (dataMounts host)
+            ) dataDiskLayouts;
+            message = "Every mount of the data disk must be nofail, so zaros boots without it, and its subvolumes compress=zstd:1 and noatime.";
+          }
+          {
+            assertion = lib.all (
+              host:
+              requiresDataDisk host "docker" (dockerData host)
+              && requiresDataDisk host "nix-daemon" host.nix.settings.build-dir
+              && requiresDataDisk host "ollama" host.services.ollama.modelsDir
+            ) dataDiskLayouts;
+            message = "Docker, the nix-daemon and Ollama must keep their data on the data disk and start only once it is mounted.";
+          }
+          {
+            assertion = lib.all (host: onDataDisk host host.my.orca.workspaces) dataDiskLayouts;
+            message = "Orca's worktrees must live on the data disk.";
+          }
+          {
+            assertion = lib.all (
+              host: noCow host "${dockerData host}/volumes" && noCow host "/data/vm"
+            ) dataDiskLayouts;
+            message = "The Docker volumes, where the databases run, and the VM area must be No_COW.";
+          }
+          {
+            assertion = systemDisk zarosDataBtrfs == systemDisk zaros;
+            message = "Step 1 must change only the data disk: zaros-data-btrfs keeps the system disk of zaros.";
           }
         ];
       };

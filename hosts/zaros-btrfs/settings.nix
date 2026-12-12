@@ -1,4 +1,7 @@
 {
-  # ../zaros/disk.nix replaces the installed system disk layout.
-  disabledModules = [ ../zaros/ext4.nix ];
+  # ../zaros/disk.nix and ../zaros/data-disk.nix replace the installed layouts.
+  disabledModules = [
+    ../zaros/ext4.nix
+    ../zaros/games-disk.nix
+  ];
 }

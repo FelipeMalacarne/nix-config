@@ -14,9 +14,13 @@ describe how the features behave.
   k3s, Disko, AdGuard Home, SSH and Tailscale.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
 - `macbook` — Apple Silicon nix-darwin laptop with yabai, skhd and SketchyBar.
-- `zaros-btrfs` — zaros on the Disko/Btrfs system-disk layout of FEL-93. `zaros`
-  keeps the installed ext4 layout until the reinstall; each layout refuses to
-  activate on the other's root filesystem.
+- `zaros-data-btrfs` — zaros with the 2 TB data disk on its Disko/Btrfs layout,
+  step 1 of `docs/installer.md`. It refuses to activate while that disk is not
+  Btrfs.
+- `zaros-btrfs` — zaros on the Disko/Btrfs layouts of both disks, step 2 of
+  `docs/installer.md` (FEL-93). `zaros` keeps the installed ext4 layouts until
+  each step runs; each system-disk layout refuses to activate on the other's
+  root filesystem.
 - `installer` — the installer and rescue ISO, `nix build .#installer-iso`.
 
 Games and GPU-accelerated workloads run on zaros only. That includes Sunshine,
@@ -263,8 +267,10 @@ the home. Run each job through
 4G for `nix copy` and `mkfs`, whose excess is page cache, and 5G for a VM,
 which gets `-m 4096 -smp 4`. Without `MemorySwapMax=0`, the cap pushes the
 job's own memory into swap instead of capping it. Pass `-E TMPDIR=/mnt/games/zaros-scratch` to a job that
-creates its own temporary directory, as `vmWithDisko` does. A rehearsal never
-writes to `/mnt/games/migration`, the reinstall staging of `docs/installer.md`.
+creates its own temporary directory, as `vmWithDisko` does. After step 1 of
+`docs/installer.md`, these paths become `/data/scratch` and `/data/vm`. A
+rehearsal never writes to `/data/scratch/migration`, the reinstall staging of
+`docs/installer.md`.
 Inside a mount namespace, such as a rehearsal's fake `/mnt/games`, use
 `systemd-run --user --scope`: it stays in that namespace, where a plain
 `systemd-run --user` runs in the host's.
