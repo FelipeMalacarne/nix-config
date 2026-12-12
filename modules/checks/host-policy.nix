@@ -100,11 +100,20 @@ in
         && (host.systemd.sockets ? ${service} -> requires host.systemd.sockets.${service});
       # tmpfiles runs before the data disk's mounts, so whoever needs a rule on
       # the data disk applies its rules file again once the mount is there.
+      # It runs them itself before it starts, or requires a unit that does.
       reappliesTmpfiles =
         host: service: name:
-        lib.any (lib.hasSuffix "systemd-tmpfiles --create /etc/tmpfiles.d/${name}.conf") (
-          lib.toList (host.systemd.services.${service}.serviceConfig.ExecStartPre or [ ])
-        );
+        let
+          services = host.systemd.services;
+          runs =
+            unit:
+            lib.any (lib.hasSuffix "systemd-tmpfiles --create /etc/tmpfiles.d/${name}.conf") (
+              lib.toList (unit.serviceConfig.ExecStartPre or [ ])
+              ++ lib.toList (unit.serviceConfig.ExecStart or [ ])
+            );
+          required = map (lib.removeSuffix ".service") (services.${service}.requires or [ ]);
+        in
+        runs services.${service} || lib.any (unit: services ? ${unit} && runs services.${unit}) required;
       noCow =
         host: path:
         lib.any (rules: (rules.${path}.h.argument or "") == "+C") (

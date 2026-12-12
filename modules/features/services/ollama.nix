@@ -30,12 +30,21 @@
       systemd.services.ollama = {
         # Models on a missing mount would fill the filesystem below it.
         unitConfig.RequiresMountsFor = [ cfg.modelsDir ];
-        # The sandbox makes modelsDir writable and fails to start when it is
-        # missing, as on a mount that tmpfiles ran before. Create it again,
-        # outside the sandbox, once the mount is there.
-        serviceConfig.ExecStartPre = lib.mkIf modelsOutsideState [
-          "+${config.systemd.package}/bin/systemd-tmpfiles --create /etc/tmpfiles.d/ollama.conf"
-        ];
+        requires = lib.mkIf modelsOutsideState [ "ollama-models.service" ];
+        after = lib.mkIf modelsOutsideState [ "ollama-models.service" ];
+      };
+      # tmpfiles runs before a models directory on its own mount exists: at
+      # boot it races nofail mounts, and a switch mounts new filesystems after
+      # it. The sandbox of ollama.service, even for an ExecStartPre=+, fails on
+      # a missing modelsDir, so this unit creates it once the mount is there.
+      systemd.services.ollama-models = lib.mkIf modelsOutsideState {
+        description = "Ollama's models directory";
+        unitConfig.RequiresMountsFor = [ cfg.modelsDir ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${config.systemd.package}/bin/systemd-tmpfiles --create /etc/tmpfiles.d/ollama.conf";
+        };
       };
     };
 }
