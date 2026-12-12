@@ -1,5 +1,49 @@
-{ inputs, self, ... }:
 {
+  config,
+  inputs,
+  self,
+  ...
+}:
+let
+  registry = config.flake.modules;
+in
+{
+  flake.modules.nixos.orca =
+    { config, lib, ... }:
+    let
+      inherit (config.my.orca) workspaces;
+      user = config.my.user.name;
+    in
+    {
+      options.my.orca.workspaces = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        example = "/data/work/orca";
+        description = "Directory that holds Orca's worktrees, bind-mounted at ~/orca/workspaces. Null keeps them in the home.";
+      };
+
+      config = lib.mkMerge [
+        { home-manager.sharedModules = [ registry.homeManager.orca ]; }
+        (lib.mkIf (workspaces != null) {
+          # users.users.<name>.home would recurse through fileSystems.
+          fileSystems."/home/${user}/orca/workspaces" = {
+            device = workspaces;
+            fsType = "none";
+            options = [
+              "bind"
+              "nofail"
+              "x-systemd.requires-mounts-for=${workspaces}"
+            ];
+          };
+          systemd.tmpfiles.settings.orca.${workspaces}.d = {
+            inherit user;
+            inherit (config.users.users.${user}) group;
+            mode = "0755";
+          };
+        })
+      ];
+    };
+
   flake.modules.homeManager.orca =
     {
       config,

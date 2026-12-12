@@ -22,17 +22,6 @@
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
 
-  fileSystems."/mnt/games" = {
-    device = "/dev/disk/by-uuid/8701a071-fed6-475b-a14c-40ef8e46e76a";
-    fsType = "ext4";
-    options = [
-      "defaults"
-      "nofail"
-      "user"
-      "exec"
-    ];
-  };
-
   # Activating a configuration that mounts / with another filesystem than the
   # running one, such as the ext4 layout on the reinstalled Btrfs disk, would
   # leave the system disk unbootable.

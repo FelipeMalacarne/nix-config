@@ -1,12 +1,5 @@
-{
-  config,
-  inputs,
-  ...
-}:
+{ inputs, ... }:
 let
-  user = config.my.user.name;
-  # users.users.<name>.home would recurse through fileSystems.
-  home = "/home/${user}";
   mountOptions = [
     "compress=zstd:1"
     "noatime"
@@ -66,17 +59,8 @@ in
                 mountpoint = "/home/.snapshots";
                 inherit mountOptions;
               };
-              # Its own subvolume keeps cache churn out of the /home snapshots.
-              "@home-cache" = {
-                mountpoint = "${home}/.cache";
-                inherit mountOptions;
-              };
               "@nix" = {
                 mountpoint = "/nix";
-                inherit mountOptions;
-              };
-              "@docker" = {
-                mountpoint = "/var/lib/docker";
                 inherit mountOptions;
               };
             };
@@ -85,25 +69,6 @@ in
       };
     };
   };
-
-  # Mounting @home-cache creates the home as root before the user exists on
-  # @home, and a new subvolume's root directory belongs to root. Hand both to
-  # the user once they are mounted.
-  systemd.tmpfiles.settings.home-cache =
-    let
-      owner = {
-        inherit user;
-        inherit (config.users.users.${user}) group;
-      };
-    in
-    {
-      ${home}.d = owner // {
-        mode = config.users.users.${user}.homeMode;
-      };
-      "${home}/.cache".d = owner // {
-        mode = "0700";
-      };
-    };
 
   services.btrfs.autoScrub = {
     enable = true;

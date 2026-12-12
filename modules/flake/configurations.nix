@@ -6,6 +6,11 @@
       specialArgs = { inherit inputs self; };
       modules = [ ../../hosts/zaros ];
     };
+    zaros-data-btrfs = inputs.nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      specialArgs = { inherit inputs self; };
+      modules = [ ../../hosts/zaros-data-btrfs ];
+    };
     zaros-btrfs = inputs.nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       specialArgs = { inherit inputs self; };

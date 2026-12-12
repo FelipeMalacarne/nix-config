@@ -7,7 +7,7 @@
     ./desktop.nix
     ./power.nix
     ./backups.nix
-    ./games-disk.nix
+    ./data-disk-ext4.nix
     # profiles
     base
     desktop
@@ -23,6 +23,7 @@
     # ai
     claude-remote-control
     mapa-mcp
+    orca
     playwright-mcp-credentials
     # desktop
     hyprland
@@ -62,7 +63,6 @@
     grafana-mcp
     linear-context-skill
     domain-modeling-skill
-    orca
     # apps
     artcraft
     chronicle
