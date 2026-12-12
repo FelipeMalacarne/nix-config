@@ -38,7 +38,7 @@ nix build --no-link --print-out-paths \
   .#nixosConfigurations.zaros-btrfs.config.system.build.diskoScript > "$staging/disko"
 nix build --no-link --print-out-paths \
   .#nixosConfigurations.zaros-btrfs.config.system.build.toplevel > "$staging/toplevel"
-systemd-run --user --scope --quiet -p MemorySwapMax=0 -p MemoryHigh=4G -- \
+systemd-run --user --scope --quiet -- \
   nix copy --to "file://$staging/cache?compression=zstd" \
   "$(cat "$staging/disko")" "$(cat "$staging/toplevel")"
 nix store verify --store "file://$staging/cache" --no-trust --recursive \
@@ -55,11 +55,8 @@ There, `nix copy` writes the changed glibc into the cache, and
 `--same-dir`, the command runs in the home directory, where `nix build` finds
 no flake.
 
-`MemoryHigh=4G` holds the page cache of the copy to 4 GB. Without it, a
-rehearsal job that ran this copy and `mkfs` reached 15.5 GB of page cache and
-evicted the rest of the desktop's. `MemorySwapMax=0` keeps the cap from
-pushing the copy's own memory into swap. `--scope` keeps the copy in the calling
-shell's namespaces, so it does not replace the host-namespace run above.
+`--scope` keeps the copy in the calling shell's namespaces, so it does not
+replace the host-namespace run above.
 
 Go on only if the last command prints `CACHE-OK`. When an entry of the cache
 is damaged, `nix store verify` exits non-zero. It names the path when the NAR
