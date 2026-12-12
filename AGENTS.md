@@ -14,9 +14,13 @@ describe how the features behave.
   k3s, Disko, AdGuard Home, SSH and Tailscale.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
 - `macbook` — Apple Silicon nix-darwin laptop with yabai, skhd and SketchyBar.
-- `zaros-btrfs` — zaros on the Disko/Btrfs system-disk layout of FEL-93. `zaros`
-  keeps the installed ext4 layout until the reinstall; each layout refuses to
-  activate on the other's root filesystem.
+- `zaros-data-btrfs` — zaros with the 2 TB data disk on its Disko/Btrfs layout,
+  step 1 of `docs/installer.md`. It refuses to activate while that disk is not
+  Btrfs.
+- `zaros-btrfs` — zaros on the Disko/Btrfs layouts of both disks, step 2 of
+  `docs/installer.md` (FEL-93). `zaros` keeps the installed ext4 layouts until
+  each step runs; each system-disk layout refuses to activate on the other's
+  root filesystem.
 - `installer` — the installer and rescue ISO, `nix build .#installer-iso`.
 
 Games and GPU-accelerated workloads run on zaros only. That includes Sunshine,
@@ -259,9 +263,12 @@ On zaros, heavy jobs such as `nix copy`, `mkfs`, disk images and VMs stay off
 the system disk. Their work files go under `/mnt/games/zaros-scratch` and
 rehearsal evidence under `/mnt/games/nix-config-evidence`, never in `/tmp` or
 the home. Set `TMPDIR=/mnt/games/zaros-scratch` for a job that creates its own
-temporary directory, as `vmWithDisko` does. A rehearsal never writes to
-`/mnt/games/migration`, the reinstall staging of `docs/installer.md`. Inside a
-mount namespace, such as a rehearsal's fake `/mnt/games`, run a command through
+temporary directory, as `vmWithDisko` does. After step 1 of
+`docs/installer.md`, work files go under `/data/scratch`, evidence under
+`/data/scratch/evidence` and VM disks under `/data/vm`. A
+rehearsal never writes to `/data/scratch/migration`, the reinstall staging of
+`docs/installer.md`. Inside a mount namespace, such as a rehearsal's fake
+`/mnt/games`, run a command through
 `systemd-run --user --scope`: it stays in that namespace, where a plain
 `systemd-run --user` runs in the host's.
 
