@@ -5,8 +5,9 @@
       user = config.my.user.name;
     in
     {
-      # Snapper keeps snapshots in /home/.snapshots. As its own subvolume, they
-      # survive a rollback or replacement of the /home subvolume.
+      # Snapper keeps snapshots in /home/.snapshots. Mounted from a subvolume
+      # beside the /home subvolume rather than inside it, the snapshots survive
+      # a rollback or replacement of /home.
       assertions = [
         {
           assertion =

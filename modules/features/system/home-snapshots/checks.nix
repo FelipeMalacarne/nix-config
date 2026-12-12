@@ -37,6 +37,10 @@
                 "/home" = subvolume "btrfs";
               })
               && !holds (withMounts {
+                "/home" = subvolume "btrfs";
+                "/home/.snapshots" = subvolume "ext4";
+              })
+              && !holds (withMounts {
                 "/home" = subvolume "ext4";
                 "/home/.snapshots" = subvolume "btrfs";
               });
