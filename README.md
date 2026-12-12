@@ -35,9 +35,9 @@ edit together.
 
 | Host | Local settings files |
 |---|---|
-| `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths, `data-disk-ext4.nix` for the installed ext4 data disk at `/mnt/games` with the Nix build directory and the scratch and evidence directories; `disk.nix` and `data-disk.nix` for the Disko/Btrfs layouts of the system and data disks, and `storage.nix` for the services that keep their data on the data disk |
-| `zaros-data-btrfs` | `settings.nix` drops `zaros/data-disk-ext4.nix`; it is `zaros` with `zaros/data-disk.nix` and `zaros/storage.nix` until step 1 of [docs/installer.md](docs/installer.md) runs |
-| `zaros-btrfs` | `settings.nix` drops `zaros/ext4.nix` and `zaros/data-disk-ext4.nix`; it is `zaros` with both Disko layouts until the system disk is reinstalled, step 2 of [docs/installer.md](docs/installer.md) |
+| `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths, `ext4.nix` and `data-disk-ext4.nix` for the installed ext4 disks, with the Nix build directory and the scratch and evidence directories at `/mnt/games` |
+| `zaros-data-btrfs` | `settings.nix` drops `zaros/data-disk-ext4.nix`; it is `zaros` with `zaros/data-disk.nix`, the Disko/Btrfs layout of the data disk, and `zaros/storage.nix`, which points services at its areas, until step 1 of [docs/installer.md](docs/installer.md) runs |
+| `zaros-btrfs` | `settings.nix` drops `zaros/ext4.nix`; it is `zaros-data-btrfs` with `zaros/disk.nix`, the Disko/Btrfs layout of the system disk, until the system disk is reinstalled, step 2 of [docs/installer.md](docs/installer.md) |
 | `installer` | `settings.nix` for the installer ISO: flakes, Disko, rsync, ZFS and SSH keys (`nix build .#installer-iso`); [docs/installer.md](docs/installer.md) reinstalls a host with it offline |
 | `macbook` | `desktop.nix` for Firefox profiles and the shortcut to the personal profile |
 | `saradomin` | `network.nix` for DNS and cluster access, `storage.nix` for media and download directories |
