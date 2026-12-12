@@ -13,8 +13,10 @@ in
   # stay in /nix/store.
   nix.settings.build-dir = buildDir;
   # Without the data disk the daemon stays down rather than build on the
-  # system disk.
+  # system disk. Its socket stays closed too, so clients such as the Home
+  # Manager activation fail at once instead of hanging until a timeout.
   systemd.services.nix-daemon.unitConfig.RequiresMountsFor = [ buildDir ];
+  systemd.sockets.nix-daemon.unitConfig.RequiresMountsFor = [ buildDir ];
 
   services.snapper.configs.repos = {
     SUBVOLUME = "/home/${user}/repos";

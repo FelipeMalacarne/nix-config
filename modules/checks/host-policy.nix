@@ -87,11 +87,17 @@ in
           fs: fs.device == dataPartition host || lib.elem "bind" fs.options && onDataDisk host fs.device
         ) (lib.attrValues host.fileSystems);
       dockerData = host: host.virtualisation.docker.daemon.settings.data-root;
-      # A service with its data on the data disk starts only once that is mounted.
+      # A service with its data on the data disk starts only once that is
+      # mounted, and so does its socket: clients of a socket whose service
+      # cannot start hang.
       requiresDataDisk =
         host: service: path:
+        let
+          requires = unit: lib.elem path (unit.unitConfig.RequiresMountsFor or [ ]);
+        in
         onDataDisk host path
-        && lib.elem path (host.systemd.services.${service}.unitConfig.RequiresMountsFor or [ ]);
+        && requires host.systemd.services.${service}
+        && (host.systemd.sockets ? ${service} -> requires host.systemd.sockets.${service});
       noCow =
         host: path:
         lib.any (rules: (rules.${path}.h.argument or "") == "+C") (
@@ -289,7 +295,7 @@ in
               && requiresDataDisk host "nix-daemon" host.nix.settings.build-dir
               && requiresDataDisk host "ollama" host.services.ollama.modelsDir
             ) dataDiskLayouts;
-            message = "Docker, the nix-daemon and Ollama must keep their data on the data disk and start only once it is mounted.";
+            message = "Docker, the nix-daemon and Ollama must keep their data on the data disk, and they and their sockets must start only once it is mounted.";
           }
           {
             assertion = lib.all (host: onDataDisk host host.my.orca.workspaces) dataDiskLayouts;
