@@ -264,7 +264,8 @@ the system disk. Their work files go under `/mnt/games/zaros-scratch` and
 rehearsal evidence under `/mnt/games/nix-config-evidence`, never in `/tmp` or
 the home. Set `TMPDIR=/mnt/games/zaros-scratch` for a job that creates its own
 temporary directory, as `vmWithDisko` does. After step 1 of
-`docs/installer.md`, these paths become `/data/scratch` and `/data/vm`. A
+`docs/installer.md`, work files go under `/data/scratch`, evidence under
+`/data/scratch/evidence` and VM disks under `/data/vm`. A
 rehearsal never writes to `/data/scratch/migration`, the reinstall staging of
 `docs/installer.md`. Inside a mount namespace, such as a rehearsal's fake
 `/mnt/games`, run a command through

@@ -49,6 +49,13 @@ New files in the Docker volumes, where the Postgres of mapa-do-acerto and
 the MongoDB of LunaGC run, and in `/data/vm` inherit No_COW from their
 directory.
 
+systemd-tmpfiles runs before the data disk's mounts: at boot it races them,
+since they are `nofail`, and a switch mounts new filesystems after it. So the
+units that need the mounts apply their tmpfiles rules again once the mounts
+are there. `data-disk-areas.service` sets the owners and attributes of the
+areas, `ollama-models.service` creates Ollama's models directory, and Docker
+sets No_COW on its volumes before it starts.
+
 The Docker data root moves from `/var/lib/docker` to an area of its own.
 Docker runs its own containerd, whose state lives in the data root, so
 `/var/lib/containerd` does not exist and gets no area.
@@ -58,8 +65,8 @@ Docker runs its own containerd, whose state lives in the data root, so
 Step 1 copies the data disk to the 4 TB external disk (ext4, label `hd4tb`),
 formats the data disk with the layout of `hosts/zaros/data-disk.nix`, fills
 its areas and activates `zaros-data-btrfs`. The system disk keeps every file
-it holds until step 1.8, so step 1.7 can go back to `zaros`. Run step 1 on a
-text console with the graphical session logged out.
+it holds until step 1.9, so step 1.7 can go back to `zaros`. Steps 1.4 to 1.7
+run on a text console with the graphical session logged out.
 
 ### 1.1 Decide what stays
 
@@ -73,8 +80,8 @@ sudo du -xsh --exclude=nix-build --exclude=zaros-scratch /mnt/games
 sudo du -xsh /var/lib/docker ~/repos ~/orca/workspaces ~/.cache
 ```
 
-On 12 December 2026 the data disk held 1.2 TB: 1.1 TB of Steam games, of
-which the 8 largest took 787 GB, and 100 GB of other directories. The system
+On the morning of 12 December 2026 the data disk held 1.2 TB, 1.1 TB of it
+Steam games; by the afternoon, after uninstalls, it held 486 GB. The system
 disk moves about 230 GB: Docker 95 GB, `~/.cache` 104 GB, `~/repos` 17 GB and
 the worktrees 5 GB. `go clean -cache` empties the 71 GB of `~/.cache/go-build`
 before the copy. Ollama's models stay behind: Ollama downloads them again into
@@ -86,18 +93,24 @@ leave at least 200 GB free on the 1.8 TB data disk, for the staging of step 2.
 ### 1.2 Build on the running host
 
 Build the system and the format script of the data disk while the network
-and the old layout work. Run this from a checkout of this repository. The
-paths go to the system disk, because step 1.6 moves `~/repos`.
+and the old layout work, and `fuser`, which zaros does not install. Run this
+from a checkout of this repository. The links go to the system disk, because
+step 1.6 moves `~/repos`, and they keep the builds from the weekly garbage
+collection until step 1.9.
 
 ```sh
 mkdir -p ~/fel64-step1
-nix build --no-link --print-out-paths \
-  .#nixosConfigurations.zaros-data-btrfs.config.system.build.toplevel > ~/fel64-step1/toplevel
-nix build --no-link --print-out-paths \
-  .#nixosConfigurations.zaros-data-btrfs.config.system.build.formatScript > ~/fel64-step1/format
+nix build --out-link ~/fel64-step1/toplevel \
+  .#nixosConfigurations.zaros-data-btrfs.config.system.build.toplevel
+nix build --out-link ~/fel64-step1/format \
+  .#nixosConfigurations.zaros-data-btrfs.config.system.build.formatScript
+nix build --out-link ~/fel64-step1/psmisc --inputs-from . nixpkgs#psmisc
 ```
 
 ### 1.3 Copy the data disk to the external disk
+
+Copy it while you still use the session. Step 1.4 copies what changes in the
+meantime.
 
 ```sh
 sudo mkdir -p /media/hd4tb
@@ -105,14 +118,13 @@ sudo mount LABEL=hd4tb /media/hd4tb
 df -h /media/hd4tb
 sudo rsync -aHAXx --info=progress2 --exclude=/nix-build/ --exclude=/zaros-scratch/ \
   --exclude=/lost+found/ /mnt/games/ /media/hd4tb/games/
-sudo rsync -aHAXxn --itemize-changes --exclude=/nix-build/ --exclude=/zaros-scratch/ \
-  --exclude=/lost+found/ /mnt/games/ /media/hd4tb/games/ | head
 ```
 
-Go on only if the last command prints nothing. It lists every file that the
-copy is still missing.
+The copy leaves out `/mnt/games/nix-build` and `/mnt/games/zaros-scratch`,
+the Nix build directory and the heavy jobs' work files, which step 1.5
+erases. Move anything you want to keep out of `zaros-scratch` first.
 
-### 1.4 Stop what writes to the moving data
+### 1.4 Stop what writes, then finish the copy
 
 Log out of the graphical session and log in on a text console with
 Ctrl+Alt+F3. Stop Docker and every user service, then list your processes:
@@ -121,11 +133,25 @@ Ctrl+Alt+F3. Stop Docker and every user service, then list your processes:
 sudo systemctl stop docker.socket docker.service
 systemctl --user stop claude-remote-control.service
 ps -u "$USER" -o pid,comm
-sudo fuser -vm /mnt/games
+sudo ~/fel64-step1/psmisc/bin/fuser -vm /mnt/games
 ```
 
 Go on only if `ps` lists nothing but the console's shell and the user
-manager, and `fuser` lists no process.
+manager, and `fuser` lists no process. Nothing writes to the data disk
+anymore, so copy what changed since step 1.3 and check the copy. The
+external disk then holds the only copy of what cannot be downloaded again:
+the ROMs, the recomps and the pictures. Their check compares content.
+
+```sh
+sudo rsync -aHAXx --exclude=/nix-build/ --exclude=/zaros-scratch/ --exclude=/lost+found/ \
+    /mnt/games/ /media/hd4tb/games/ &&
+  [ -z "$(sudo rsync -aHAXxn --itemize-changes --exclude=/nix-build/ --exclude=/zaros-scratch/ \
+    --exclude=/lost+found/ /mnt/games/ /media/hd4tb/games/)" ] &&
+  [ -z "$(sudo rsync -aHAXxnc --itemize-changes /mnt/games/roms /mnt/games/recomps \
+    /mnt/games/Pictures /media/hd4tb/games/)" ] && echo COPY-OK
+```
+
+Go on only if it prints `COPY-OK`.
 
 ### 1.5 Erase and format the data disk
 
@@ -139,13 +165,15 @@ Go on only if `lsblk` shows the KINGSTON SNV3S2000G of 1.8 TB with no mount
 point. Then erase it and create the layout:
 
 ```sh
-sudo wipefs -a "$nv3"-part* && sudo wipefs -a "$nv3" &&
-  sudo "$(cat ~/fel64-step1/format)" && echo FORMAT-OK
+sudo wipefs -a "$nv3"-part[0-9]* && sudo wipefs -a "$nv3" &&
+  sudo ~/fel64-step1/format && echo FORMAT-OK
 ```
 
-The format script makes the partition, the filesystem and the subvolumes.
-It erases nothing: the Disko script of step 2 runs the same code on this
-disk, which then holds the staging. The `wipefs` lines erase the old ext4.
+`-part[0-9]*` names the partitions only. udev also makes a directory
+`pci-0000:02:00.0-nvme-1-part`, and `wipefs` stops at a directory without
+erasing anything. The `wipefs` lines erase the old ext4. The format script
+makes the partition, the filesystem and the subvolumes. On a disk that
+already has them, as in step 2, it erases nothing.
 
 ### 1.6 Fill the areas
 
@@ -157,21 +185,22 @@ it is created.
 top=/run/data-disk
 sudo mkdir -p "$top"
 sudo mount -o subvol=/,compress=zstd:1,noatime /dev/disk/by-partlabel/disk-storage-data "$top"
-sudo mkdir -p "$top/@containers/docker/volumes" "$top/@work/orca" "$top/@scratch/evidence"
-sudo chattr +C "$top/@containers/docker/volumes" "$top/@vm"
-sudo rsync -aHAX --info=progress2 --exclude=/nix-config-evidence/ \
-  /media/hd4tb/games/ "$top/@games/"
-sudo rsync -aHAX /media/hd4tb/games/nix-config-evidence/ "$top/@scratch/evidence/"
-sudo rsync -aHAXx /var/lib/docker/ "$top/@containers/docker/"
-sudo rsync -aHAXx ~/repos/ "$top/@repos/"
-sudo rsync -aHAXx ~/orca/workspaces/ "$top/@work/orca/"
-sudo rsync -aHAXx ~/.cache/ "$top/@cache/"
-sudo lsattr -d "$top/@containers/docker/volumes"/*/_data "$top/@vm"
+sudo mkdir -p "$top/@containers/docker/volumes" "$top/@work/orca" "$top/@scratch/evidence" &&
+  sudo chattr +C "$top/@containers/docker/volumes" "$top/@vm" &&
+  sudo rsync -aHAX --info=progress2 --exclude=/nix-config-evidence/ \
+    /media/hd4tb/games/ "$top/@games/" &&
+  sudo rsync -aHAX /media/hd4tb/games/nix-config-evidence/ "$top/@scratch/evidence/" &&
+  sudo rsync -aHAXx /var/lib/docker/ "$top/@containers/docker/" &&
+  sudo rsync -aHAXx ~/repos/ "$top/@repos/" &&
+  sudo rsync -aHAXx ~/orca/workspaces/ "$top/@work/orca/" &&
+  sudo rsync -aHAXx ~/.cache/ "$top/@cache/" && echo FILL-OK
+sudo sh -c "lsattr -d $top/@containers/docker/volumes/*/_data $top/@vm"
 sudo umount "$top"
 ```
 
-Go on only if every `rsync` exits without an error and every line of
-`lsattr` has a `C`.
+Go on only if it prints `FILL-OK` and every line of `lsattr` has a `C`.
+`sh -c` expands the glob as root: `@containers/docker` keeps the 0710 mode of
+`/var/lib/docker`.
 
 Keep the old copies on the system disk under other names, so the mounts of
 step 1.7 do not hide them:
@@ -183,21 +212,30 @@ mv ~/repos ~/repos.nv2 && mv ~/orca/workspaces ~/orca/workspaces.nv2 &&
 
 ### 1.7 Switch
 
+The pre-switch checks run first, before the system profile changes. They
+refuse when the data disk is not Btrfs.
+
 ```sh
-system=$(cat ~/fel64-step1/toplevel)
-sudo nix-env -p /nix/var/nix/profiles/system --set "$system" &&
-  sudo "$system/bin/switch-to-configuration" switch && echo SWITCH-OK
+system=$(readlink -f ~/fel64-step1/toplevel)
+sudo "$system/bin/switch-to-configuration" check &&
+  sudo nix-env -p /nix/var/nix/profiles/system --set "$system" &&
+  sudo "$system/bin/switch-to-configuration" switch &&
+  sudo systemctl start docker.socket docker.service && echo SWITCH-OK
 ```
 
-The switch refuses to start when the data disk is not Btrfs. Then check the
-areas and the services:
+The switch mounts the new areas after systemd-tmpfiles has run, so
+`data-disk-areas.service` and `ollama-models.service` set the areas' owners
+and attributes once they are mounted, and Docker sets its own before it
+starts. Step 1.4 stopped Docker, and a switch does not start a stopped unit,
+hence the `systemctl start`. Then check the areas and the services:
 
 ```sh
 findmnt -t btrfs -o TARGET,FSROOT,OPTIONS
 findmnt ~/orca/workspaces
-systemctl is-active docker nix-daemon ollama
+systemctl is-active docker nix-daemon.socket ollama data-disk-areas
+ls -ld /data/scratch /data/vm ~/repos ~/.cache /data/models/ollama
 docker info -f '{{.DockerRootDir}}'
-sudo lsattr -d /data/containers/docker/volumes/*/_data /data/vm
+sudo sh -c 'lsattr -d /data/containers/docker/volumes/*/_data /data/vm'
 ```
 
 The games moved from `/mnt/games` to `/data/games`, so the applications that
@@ -214,43 +252,70 @@ these paths. Log in to the graphical session and change them:
 `/data/games/recomps` replaces `/mnt/games/recomps` for RecompLauncher's
 games. Then run `task up` in mapa-do-acerto and open an Orca worktree.
 
-To go back, switch to the previous system, which mounts the data disk by the
-old ext4 UUID and finds nothing there. Then restore the old names and the
-ext4 data disk from the external disk:
+#### Going back
+
+Going back keeps what you wrote on the data disk since step 1.6. It copies the
+games to the external disk and the other areas to their old copies on the
+system disk, switches to the previous system, and recreates the ext4 data
+disk from the external disk. It works until step 1.9 deletes the old copies.
+Run it on the text console, with the session logged out as in step 1.4.
+
+```sh
+sudo mkdir -p /media/hd4tb && { mountpoint -q /media/hd4tb || sudo mount LABEL=hd4tb /media/hd4tb; } &&
+  sudo systemctl stop docker.socket docker.service &&
+  sudo rsync -aHAX --delete --exclude=/nix-config-evidence/ /data/games/ /media/hd4tb/games/ &&
+  sudo rsync -aHAX --delete /data/scratch/evidence/ /media/hd4tb/games/nix-config-evidence/ &&
+  sudo rsync -aHAXx --delete /data/containers/docker/ /var/lib/docker/ &&
+  sudo rsync -aHAXx --delete --exclude=/.snapshots/ ~/repos/ ~/repos.nv2/ &&
+  sudo rsync -aHAXx --delete ~/orca/workspaces/ ~/orca/workspaces.nv2/ && echo SAVED-OK
+```
+
+Go on only if it prints `SAVED-OK`. The previous system may refuse to
+activate on the Btrfs data disk, and `NIXOS_NO_CHECK=1` skips that check:
 
 ```sh
 sudo nix-env -p /nix/var/nix/profiles/system --rollback &&
-  sudo /nix/var/nix/profiles/system/bin/switch-to-configuration switch
-rmdir ~/repos ~/orca/workspaces ~/.cache &&
-  mv ~/repos.nv2 ~/repos && mv ~/orca/workspaces.nv2 ~/orca/workspaces && mv ~/.cache.nv2 ~/.cache
-nv3=/dev/disk/by-path/pci-0000:02:00.0-nvme-1
-sudo wipefs -a "$nv3"-part* && sudo wipefs -a "$nv3" &&
+  sudo env NIXOS_NO_CHECK=1 /nix/var/nix/profiles/system/bin/switch-to-configuration switch &&
+  rmdir ~/repos ~/orca/workspaces ~/.cache &&
+  mv ~/repos.nv2 ~/repos && mv ~/orca/workspaces.nv2 ~/orca/workspaces && mv ~/.cache.nv2 ~/.cache &&
+  nv3=/dev/disk/by-path/pci-0000:02:00.0-nvme-1 &&
+  sudo wipefs -a "$nv3"-part[0-9]* && sudo wipefs -a "$nv3" &&
   echo 'type=linux' | sudo sfdisk --label gpt "$nv3" && sudo udevadm settle &&
   sudo mkfs.ext4 -U 8701a071-fed6-475b-a14c-40ef8e46e76a "$nv3"-part1 &&
   sudo mount /mnt/games && sudo rsync -aHAX /media/hd4tb/games/ /mnt/games/ &&
-  sudo systemd-tmpfiles --create && echo BACK-OK
+  sudo systemd-tmpfiles --create && sudo systemctl start docker.socket docker.service &&
+  echo BACK-OK
 ```
 
-Before step 1.5, going back takes only `sudo mount /mnt/games`. Before the
-switch of step 1.7, skip the first command.
+In Steam, add `/mnt/games/SteamLibrary` again. Before step 1.5, going back
+takes only `sudo mount /mnt/games` and `sudo systemctl start docker.socket`.
+Between steps 1.5 and 1.7, run only the second block from `rmdir` on, or from
+`nv3=` on when step 1.6 has not renamed the old copies yet.
 
-### 1.8 Delete the old copies
+### 1.8 Make the step permanent
 
-After a few days on `zaros-data-btrfs`, delete what the system disk still
-holds of the moved data, and the stores that the caches replaced:
+Until this step, `zaros` is the ext4 layout, and it refuses to activate on the
+Btrfs data disk: a plain `make switch` stops. Once step 1.7 checks pass, merge
+the change that makes the step permanent: `zaros` imports
+`hosts/zaros/data-disk.nix` and `hosts/zaros/storage.nix`,
+`hosts/zaros/data-disk-ext4.nix` and the `zaros-data-btrfs` output go,
+`zaros-btrfs` imports `zaros` in its place, and the heavy jobs of `AGENTS.md`
+move to `/data/scratch` and `/data/vm`. Until then,
+activate with `make switch HOST=zaros-data-btrfs DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1`.
+
+### 1.9 Delete the old copies
+
+After a few days on the new layout, delete what the system disk still holds
+of the moved data, and the stores that the caches replaced:
 
 ```sh
-rm -rf ~/repos.nv2 ~/orca/workspaces.nv2 ~/.cache.nv2 ~/.npm ~/.local/share/pnpm/store
+rm -rf ~/repos.nv2 ~/orca/workspaces.nv2 ~/.cache.nv2 ~/.npm ~/.local/share/pnpm/store ~/fel64-step1
 chmod -R u+w ~/go/pkg/mod && rm -rf ~/go/pkg/mod
 sudo rm -rf /var/lib/docker /var/lib/ollama/models
 df -h /
 ```
 
-Keep the copy on the external disk until step 2 is over. Then make the step
-permanent in this repository: `zaros` imports `hosts/zaros/data-disk.nix` and
-`hosts/zaros/storage.nix`, `hosts/zaros/data-disk-ext4.nix` and the
-`zaros-data-btrfs` output go, and the heavy jobs of `AGENTS.md` move to
-`/data/scratch` and `/data/vm`.
+Keep the copy on the external disk until step 2 is over.
 
 ## Step 2: reinstall without network
 
@@ -263,29 +328,22 @@ they fetch its inputs from the network.
 The steps below reinstall Zaros on its Btrfs layout, after step 1. The
 staging directory is `/data/scratch/migration` on the data disk, whose
 contents the reinstall keeps. Step 2.1 creates it, stages what the first boot
-needs and the data that the reinstall keeps, and copies the staging to the
-external disk. Step 2.3 restores the staging before the first boot, so no
-service starts on empty state.
+needs and the data that the reinstall keeps, and copies the staging to an
+encrypted container on the external disk. Step 2.3 restores the staging
+before the first boot, so no service starts on empty state.
 
 ### 2.1 Stage on the running host
 
 Copy the host state that the first boot needs: the SOPS age key, the UID and
 GID allocations in `/var/lib/nixos`, the SSH host keys and the machine ID.
-Copy the data that the reinstall keeps: `/home` and the Tailscale, Bluetooth,
-libvirt and NetworkManager state. `rsync -x` stays on the system disk, so it
-leaves out `~/repos`, `~/.cache` and the worktrees, which live on the data
-disk. Then build the Disko script and the system, copy both into a binary
-cache and check the cache. Run these commands from a checkout of this
-repository.
+Then build the Disko script and the system, copy both into a binary cache
+and check the cache. Run these commands from a checkout of this repository.
 
 ```sh
 staging=/data/scratch/migration
 mkdir -p "$staging"
 sudo rsync -aHAX --relative /var/lib/sops-age /var/lib/nixos /etc/ssh/ssh_host_* \
   /etc/machine-id "$staging/host/"
-sudo rsync -aHAXx /home "$staging/data/"
-sudo rsync -aHAX --relative /var/lib/tailscale /var/lib/bluetooth /var/lib/libvirt \
-  /etc/NetworkManager/system-connections "$staging/data/"
 nix build --no-link --print-out-paths \
   .#nixosConfigurations.zaros-btrfs.config.system.build.diskoScript > "$staging/disko"
 nix build --no-link --print-out-paths \
@@ -349,23 +407,70 @@ nix copy --to "file://$staging/cache?compression=zstd" "$bad"
 Run the `nix store verify` command of step 2.1 again, and go on only when it
 prints `CACHE-OK`.
 
-Then copy the staging to the external disk. If the data disk fails in the
-installer, step 2.2 reads the same files from there.
+Then stage the data that the reinstall keeps: `/home` and the Tailscale,
+Bluetooth, libvirt and NetworkManager state. Nothing may write to them during
+the copy, and nothing written after it survives the reinstall. Log out of the
+graphical session, log in on a text console with Ctrl+Alt+F3, and stop
+Docker and the user services as in step 1.4. `rsync -x` stays on the system
+disk, so it leaves out `~/repos`, `~/.cache` and the worktrees, which live on
+the data disk. The check prints nothing when the copy is complete.
 
 ```sh
-sudo mkdir -p /media/hd4tb
-sudo mount LABEL=hd4tb /media/hd4tb
-sudo rsync -aHAX /data/scratch/migration/ /media/hd4tb/migration/ && echo COPY-OK
-sudo umount /media/hd4tb
+staging=/data/scratch/migration
+sudo systemctl stop docker.socket docker.service
+systemctl --user stop claude-remote-control.service
+sudo rsync -aHAXx /home "$staging/data/" &&
+  sudo rsync -aHAX --relative /var/lib/tailscale /var/lib/bluetooth /var/lib/libvirt \
+    /etc/NetworkManager/system-connections "$staging/data/" &&
+  [ -z "$(sudo rsync -aHAXxn --itemize-changes /home "$staging/data/")" ] && echo HOME-OK
 ```
+
+Go on only if it prints `HOME-OK`, and do not log in to the graphical session
+again before the reinstall.
+
+Then copy the staging to the external disk, so step 2.2 can read it from
+there if the data disk fails. The staging holds the SOPS age key, which
+decrypts every secret of this repository, and the SSH keys of the host and of
+`~/.ssh`. On the external disk it goes into a LUKS container, a file sized to
+the staging that `cryptsetup` asks a new passphrase for. zaros does not
+install `cryptsetup`, so build it from the checkout first; the installer has
+its own. Run this block from the checkout too.
+
+```sh
+mkdir -p ~/fel64-step2
+nix build --out-link ~/fel64-step2/cryptsetup --inputs-from . nixpkgs#cryptsetup.bin
+cs=~/fel64-step2/cryptsetup/bin/cryptsetup
+sudo mkdir -p /media/hd4tb /run/fel64-migration
+sudo mount LABEL=hd4tb /media/hd4tb
+size=$(( $(sudo du -sxm /data/scratch/migration | cut -f1) * 11 / 10 + 1024 ))M
+sudo truncate -s "$size" /media/hd4tb/migration.luks &&
+  sudo "$cs" luksFormat --batch-mode /media/hd4tb/migration.luks &&
+  sudo "$cs" open /media/hd4tb/migration.luks fel64-migration &&
+  sudo mkfs.ext4 -q /dev/mapper/fel64-migration &&
+  sudo mount /dev/mapper/fel64-migration /run/fel64-migration &&
+  sudo rsync -aHAX /data/scratch/migration /run/fel64-migration/ &&
+  sudo umount /run/fel64-migration && sudo "$cs" close fel64-migration &&
+  sudo umount /media/hd4tb && echo COPY-OK
+```
+
+Go on only if it prints `COPY-OK`. Then shut down and boot the installer.
 
 ### 2.2 Check the disks in the installer
 
 Boot the installer in UEFI mode. Nothing is erased in this step, and a reboot
 returns to the old system. Mount the staging subvolume at `/staging`, outside
 `/mnt`, because the Disko script unmounts everything under `/mnt` first. If
-the data disk does not mount, mount the external disk there instead, with
-`mount -o ro LABEL=hd4tb /staging`: it holds the same `migration` directory.
+the data disk does not mount, open the external disk's container there
+instead, which holds the same `migration` directory, and skip the `mount` line
+below:
+
+```sh
+mkdir -p /hd4tb /staging
+mount -o ro LABEL=hd4tb /hd4tb
+cryptsetup open --readonly /hd4tb/migration.luks fel64-migration
+mount -o ro /dev/mapper/fel64-migration /staging
+```
+
 Run steps 2.2 and 2.3 in one shell, because step 2.3 uses the variables that
 step 2.2 sets.
 
@@ -397,8 +502,10 @@ Go on only if all of these are true:
   and repair the cache as step 2.1 describes.
 - The `for dev in` line names one disk, the system disk:
   `pci-0000:10:00.0-nvme-1`, the KINGSTON SNV2S1000G of 931.5 GiB. The script
-  also formats and mounts the data disk, but it skips a disk that already has
-  its partition, filesystem and subvolumes, and erases nothing there.
+  also formats and mounts the data disk. On a disk that already has its
+  partition, filesystem and subvolumes, it only rewrites the partition's GPT
+  entry with the same name and type and a new partition UUID, which nothing
+  mounts by. The kernel may warn that it still uses the old partition table.
 - The disk mounted at `/staging` is another disk.
 - The first `ls` listed every file, and `keys.txt` is not empty.
 - The second `ls` listed every directory. The Disko script erases `/home` and
@@ -446,8 +553,8 @@ external disk's copy if the data disk's staging is damaged.
 ### 2.4 Delete the staged host state
 
 The staged host state holds the SOPS age key, which decrypts every secret of
-this repository, and the SSH host keys. Delete it on both disks once the new
-system runs with them. Check first that the secrets are decrypted and that the system has
+this repository, and the SSH host keys. Delete it once the new system runs
+with them. Check first that the secrets are decrypted and that the system has
 the staged keys:
 
 ```sh
@@ -462,8 +569,6 @@ Go on only if `ls` lists the secrets and `cmp` prints nothing.
 
 ```sh
 sudo rm -r "${staging:?}/host"
-sudo mount LABEL=hd4tb /media/hd4tb && sudo rm -r /media/hd4tb/migration/host &&
-  sudo umount /media/hd4tb
 ```
 
 The cache, `disko` and `toplevel` hold no secrets. Delete them when you no
@@ -471,4 +576,13 @@ longer want to reinstall from them:
 
 ```sh
 rm -r /data/scratch/migration/cache /data/scratch/migration/disko /data/scratch/migration/toplevel
+```
+
+Once step 5 of the FEL-93 runbook passes, delete the staged data and the
+external disk's container, which also holds the host state:
+
+```sh
+sudo rm -r /data/scratch/migration/data ~/fel64-step2
+sudo mkdir -p /media/hd4tb && sudo mount LABEL=hd4tb /media/hd4tb &&
+  sudo rm /media/hd4tb/migration.luks && sudo umount /media/hd4tb
 ```
