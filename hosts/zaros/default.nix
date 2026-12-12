@@ -23,6 +23,7 @@
     # ai
     claude-remote-control
     mapa-mcp
+    orca
     playwright-mcp-credentials
     # desktop
     hyprland
@@ -62,7 +63,6 @@
     grafana-mcp
     linear-context-skill
     domain-modeling-skill
-    orca
     # apps
     artcraft
     chronicle
