@@ -12,13 +12,17 @@ let
   disk = config.disko.devices.disk.storage;
   partition = disk.content.partitions.data.device;
   # nofail: zaros boots without this disk. A service that keeps its data here
-  # requires the mount instead, so it never writes to the system disk.
+  # requires the mount instead, so it never writes to the system disk. The
+  # Docker and nix-daemon sockets wait for these mounts before sockets.target,
+  # so a missing disk holds the boot for the device timeout: 10 seconds
+  # rather than the default 90. The NVMe appears within 2 seconds.
   area = mountpoint: {
     inherit mountpoint;
     mountOptions = [
       "compress=zstd:1"
       "noatime"
       "nofail"
+      "x-systemd.device-timeout=10s"
     ];
   };
   owner = {
