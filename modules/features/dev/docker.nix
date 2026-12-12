@@ -20,5 +20,11 @@
         d = { };
         h.argument = "+C";
       };
+      # tmpfiles runs before a data root on its own mount exists: at boot it
+      # races the nofail mounts, and a switch mounts new filesystems after it.
+      # Applying the rules again once the data root is mounted sets them there.
+      systemd.services.docker.serviceConfig.ExecStartPre = [
+        "-${config.systemd.package}/bin/systemd-tmpfiles --create /etc/tmpfiles.d/docker.conf"
+      ];
     };
 }
