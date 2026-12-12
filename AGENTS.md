@@ -237,7 +237,8 @@ Preserve these rules:
 make fmt
 make fmt-check
 make eval-check
-make check
+make check-each                # every flake check, one nix build at a time
+make check                     # one process; never on zaros
 make inventory HOST=zaros      # aspects and packages one host installs
 make catalog                   # every aspect and the hosts that import it
 make build-all                 # Linux: all NixOS closures
@@ -245,6 +246,13 @@ make build-darwin              # MacBook closure
 make switch HOST=zaros         # guarded activation
 make secrets                   # edit SOPS secrets
 ```
+
+On zaros, agents run `make check-each`, never the whole `make check`: one
+`nix flake check` process has reached 17 GB and left the machine 3 GB free.
+`check-each` builds each check in its own `nix build`, capped at
+MemoryHigh=10G without swap. Every heavy job (a build, a VM, `nix copy`, an
+image) waits until `can-start-worker` answers `sim`; `espere` and `não` mean
+ask again later.
 
 The flake only sees files Git tracks: `git add` new files (no commit needed)
 before evaluating. For a refactor meant to leave behavior unchanged, compare

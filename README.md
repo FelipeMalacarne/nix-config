@@ -399,6 +399,7 @@ not need `NIXPKGS_ALLOW_UNFREE` or whole-flake `--impure` evaluation.
 make fmt             # pinned treefmt formatter
 make fmt-check       # formatting check
 make eval-check      # fast, no-build evaluation check
+make check-each      # each flake check in its own capped build (zaros agents)
 make check           # full flake check and relevant builds
 make inventory HOST=zaros  # aspects and packages one host installs
 make catalog         # every aspect and the hosts that import it
