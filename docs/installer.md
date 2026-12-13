@@ -398,10 +398,19 @@ they fetch its inputs from the network.
 
 The steps below reinstall Zaros on its Btrfs layout, after step 1. The
 staging directory is `/data/scratch/migration` on the data disk, whose
-contents the reinstall keeps. Step 2.1 creates it, stages what the first boot
-needs and the data that the reinstall keeps, and copies the staging to an
-encrypted container on the external disk. Step 2.3 restores the staging
-before the first boot, so no service starts on empty state.
+contents the reinstall keeps. Step 2.1 creates it and stages what the first
+boot needs and the data that the reinstall keeps. Copying the staging to an
+encrypted container on the external disk is optional. Step 2.3 restores the
+staging before the first boot, so no service starts on empty state.
+
+Before step 2.1, check that the SOPS age key, whose public key is `&main` in
+`.sops.yaml`, has a copy off the system disk and the data disk, for example
+on the macbook or in Bitwarden. It is the only key that decrypts the secrets
+of this repository. Without that copy and without the optional copy to the
+external disk, a data disk that fails after the Disko script of step 2.3
+takes it. If there is no such copy, copy `/data/scratch/migration/host` to a
+USB stick once step 2.1 stages it. It holds a few MB and takes seconds; keep
+the stick as safe as the key.
 
 ### 2.1 Stage on the running host
 
@@ -506,15 +515,28 @@ sudo rsync -aHAXx /home "$staging/data/" &&
 ```
 
 Go on only if it prints `HOME-OK`, and do not log in to the graphical session
-again before the reinstall.
+again before the reinstall. Make the optional copy below first if you want
+it. Then shut down and boot the installer.
 
-Then copy the staging to the external disk, so step 2.2 can read it from
-there if the data disk fails. The staging holds the SOPS age key, which
-decrypts every secret of this repository, and the SSH keys of the host and of
-`~/.ssh`. On the external disk it goes into a LUKS container, a file sized to
-the staging that `cryptsetup` asks a new passphrase for. zaros does not
-install `cryptsetup`, so build it from the checkout first; the installer has
-its own. Run this block from the checkout too.
+#### Optional: copy the staging to the external disk
+
+Step 2 does not erase the data disk, so the staging stays there without this
+copy. The copy protects the staged files against a data disk or a staging
+that fails between the Disko script of step 2.3 and `INSTALL-OK`. The Disko
+script has then erased the old system. Without the copy, the staging holds
+the only copy of the SOPS age key, the SSH host keys, the machine ID, the UID
+and GID maps, `/home` and the state of Tailscale, Bluetooth, libvirt and
+NetworkManager. With the copy, those files survive. Steps 2.2 and 2.3 read
+them from the external disk only when the data disk works but its staging is
+damaged: step 2.3 also formats the data disk, so it does not run without it.
+The external disk is slow, and most of the copy is `/home`.
+
+The staging holds the SOPS age key, which decrypts every secret of this
+repository, and the SSH keys of the host and of `~/.ssh`. On the external
+disk it goes into a LUKS container, a file sized to the staging that
+`cryptsetup` asks a new passphrase for. zaros does not install `cryptsetup`,
+so build it from the checkout first; the installer has its own. Run this
+block from the checkout too.
 
 ```sh
 mkdir -p ~/fel64-step2
@@ -533,7 +555,7 @@ sudo truncate -s "$size" /media/hd4tb/migration.luks &&
   sudo umount /media/hd4tb && echo COPY-OK
 ```
 
-Go on only if it prints `COPY-OK`. Then shut down and boot the installer.
+Go on only if it prints `COPY-OK`.
 
 ### 2.2 Check the disks in the installer
 
@@ -544,9 +566,22 @@ returns to the old system. Mount the staging subvolume at `/staging`, outside
 If the data disk does not mount, stop here and reboot into the old system:
 nothing is erased yet. Step 2.3 formats and mounts the data disk too, so it
 cannot run without it, and its block stops before the Disko script when the
-data disk is missing. If the data disk mounts but its staging is damaged,
-open the external disk's container instead, which holds the same `migration`
-directory, and skip the `mount` line below:
+data disk is missing.
+
+If the data disk mounts but its staging is damaged, and the Disko script of
+step 2.3 has not run, nothing is erased yet either. Without the optional copy
+of step 2.1, reboot into the old system, delete the cache, which holds no
+secrets, and run step 2.1 again with `-I` added to each `rsync` that copies
+and `-c` to the `rsync` that checks for `HOME-OK`. `rsync` otherwise skips a
+file whose size and time did not change, and `nix copy` skips a path that the
+cache lists. Delete nothing else from the staging.
+
+```sh
+sudo rm -r /data/scratch/migration/cache
+```
+
+With the optional copy, open the external disk's container instead, which
+holds the same `migration` directory, and skip the `mount` line below:
 
 ```sh
 mkdir -p /hd4tb /staging
@@ -638,8 +673,12 @@ stops earlier, boot the installer again and repeat from step 2.2. Keep
 `/data/scratch/migration/data` until step 5 of the FEL-93 runbook passes.
 
 To go back before the block runs, reboot into the old system. After the
-Disko script, the old system disk is gone: run step 2.3 again, from the
-external disk's container if the data disk's staging is damaged.
+Disko script, the old system disk is gone: run step 2.3 again. If the data
+disk's staging is damaged, run it from the external disk's container, which
+exists only with the optional copy of step 2.1. Without that copy, a damaged
+staging has no way back. Install a new system, restore `~/Documents`, the
+Minecraft saves and the RuneLite screenshots from Restic, and take the SOPS
+age key from its other copy.
 
 ### 2.4 Delete the staged host state
 
@@ -669,11 +708,17 @@ longer want to reinstall from them:
 rm -r /data/scratch/migration/cache /data/scratch/migration/disko /data/scratch/migration/toplevel
 ```
 
-Once step 5 of the FEL-93 runbook passes, delete the staged data and the
-external disk's container, which also holds the host state:
+Once step 5 of the FEL-93 runbook passes, delete the staged data:
 
 ```sh
-sudo rm -r /data/scratch/migration/data ~/fel64-step2
+sudo rm -r /data/scratch/migration/data
+```
+
+Only if you made the optional copy of step 2.1, delete its `cryptsetup` build
+and the external disk's container, which also holds the host state:
+
+```sh
+rm -r ~/fel64-step2
 sudo mkdir -p /media/hd4tb && sudo mount LABEL=hd4tb /media/hd4tb &&
   sudo rm /media/hd4tb/migration.luks && sudo umount /media/hd4tb
 ```
