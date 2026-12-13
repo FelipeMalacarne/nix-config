@@ -11,13 +11,13 @@ Zaros has two NVMe disks. The system disk, a 1 TB KINGSTON SNV2S1000G at
 `pci-0000:10:00.0-nvme-1`, is DRAM-less QLC and stalls under sustained writes.
 It keeps only `/`, `/nix` and `/home`. The data disk, a 2 TB KINGSTON
 SNV3S2000G at `pci-0000:02:00.0-nvme-1`, takes every heavy write. Two steps
-move zaros to that layout, and each has its own output. Everything on the
-data disk lives under `/data`, except `~/repos` and `~/.cache`.
+move zaros to that layout. Step 1 moved the data disk on 13 December 2026,
+and step 2, the reinstall of the system disk, has its own output. Everything
+on the data disk lives under `/data`, except `~/repos` and `~/.cache`.
 
 | Output | System disk | Data disk | Applied by |
 | --- | --- | --- | --- |
-| `zaros` | installed ext4 | installed ext4 at `/mnt/games`, `hosts/zaros/data-disk-ext4.nix` | today |
-| `zaros-data-btrfs` | installed ext4 | Btrfs, `hosts/zaros/data-disk.nix` | step 1, `switch` |
+| `zaros` | installed ext4 | Btrfs, `hosts/zaros/data-disk.nix` | step 1, `switch` |
 | `zaros-btrfs` | Btrfs, `hosts/zaros/disk.nix` | Btrfs, as in step 1 | step 2, reinstall |
 
 `hosts/zaros/data-disk.nix` declares the data disk's areas without naming a
@@ -64,9 +64,10 @@ Docker runs its own containerd, whose state lives in the data root, so
 
 Step 1 copies the data disk to the 4 TB external disk (ext4, label `hd4tb`),
 formats the data disk with the layout of `hosts/zaros/data-disk.nix`, fills
-its areas and activates `zaros-data-btrfs`. The system disk keeps every file
-it holds until step 1.9, so step 1.7 can go back to `zaros`. Steps 1.4 to 1.7
-run on a text console with the graphical session logged out.
+its areas and activates it. The system disk keeps every file it holds until
+step 1.9, so step 1.7 can go back to the ext4 data disk. Steps 1.1 to 1.7 ran
+on 13 December 2026, with `zaros-data-btrfs`, the output that step 1.8 merged
+into `zaros`.
 
 ### 1.1 Decide what stays
 
@@ -101,9 +102,9 @@ collection until step 1.9.
 ```sh
 mkdir -p ~/fel64-step1
 nix build --out-link ~/fel64-step1/toplevel \
-  .#nixosConfigurations.zaros-data-btrfs.config.system.build.toplevel
+  .#nixosConfigurations.zaros.config.system.build.toplevel
 nix build --out-link ~/fel64-step1/format \
-  .#nixosConfigurations.zaros-data-btrfs.config.system.build.formatScript
+  .#nixosConfigurations.zaros.config.system.build.formatScript
 nix build --out-link ~/fel64-step1/psmisc --inputs-from . nixpkgs#psmisc
 ```
 
@@ -126,20 +127,30 @@ erases. Move anything you want to keep out of `zaros-scratch` first.
 
 ### 1.4 Stop what writes, then finish the copy
 
-Log out of the graphical session and log in on a text console with
-Ctrl+Alt+F3. Stop Docker and every user service, then list your processes:
+From here to the reboot of step 1.7, nothing may write to the data disk,
+`~/repos` or `~/orca/workspaces`. The graphical session can stay open. Close
+Steam, the games and every other program with files on `/mnt/games`, close
+the editors and terminals that work in `~/repos` and `~/orca/workspaces`, and
+pause Orca's workers and the other agents. Then stop Docker and the remote
+control, and list what still uses the data disk:
 
 ```sh
 sudo systemctl stop docker.socket docker.service
 systemctl --user stop claude-remote-control.service
-ps -u "$USER" -o pid,comm
 sudo ~/fel64-step1/psmisc/bin/fuser -vm /mnt/games
 ```
 
-Go on only if `ps` lists nothing but the console's shell and the user
-manager, and `fuser` lists no process. Nothing writes to the data disk
-anymore, so copy what changed since step 1.3 and check the copy. The
-external disk then holds the only copy of what cannot be downloaded again:
+Go on only if `fuser` lists no process. If it lists a process of the
+graphical session that you cannot close, log out of the session, log in on a
+text console with Ctrl+Alt+F3 and run the block again.
+
+On 13 December 2026, steps 1.4 to 1.7 ran from the graphical session with
+Orca's workers paused, and zaros rebooted right after the switch. The
+session keeps writing to `~/.cache`, which tolerates it: what it writes there
+after step 1.6 copies `~/.cache` is lost.
+
+Nothing writes to the data disk anymore, so copy what changed since step 1.3
+and check the copy. The external disk then holds the only copy of what cannot be downloaded again:
 the ROMs, the recomps and the pictures. Their check compares content.
 
 ```sh
@@ -229,6 +240,13 @@ The switch exits with 4 when it has switched but some unit failed to start,
 even an unrelated one. `systemctl --failed` lists them. The block goes on in
 that case, and any other code stops it.
 
+Reboot as soon as it prints `SWITCH-OK`. The switch mounts the areas over
+the old directories, which needs no closed session, but the programs started
+before it keep their open files and working directories on the system disk.
+After the reboot, every program opens the areas. What the session wrote to
+`~/.cache` between the rename of step 1.6 and the switch stays on the system
+disk, hidden under the mount point, until step 2 erases that disk.
+
 The switch mounts the new areas after systemd-tmpfiles has run, so
 `data-disk-areas.service` and `ollama-models.service` set the areas' owners
 and attributes once they are mounted, and Docker sets its own before it
@@ -246,7 +264,7 @@ sudo sh -c 'lsattr -d /data/containers/docker/volumes/*/_data /data/vm'
 
 The games moved from `/mnt/games` to `/data/games`, so the applications that
 keep a path there need it changed by hand. This repository sets none of
-these paths. Log in to the graphical session and change them:
+these paths. Change them in the graphical session:
 
 - Steam: in Settings > Storage, add the library `/data/games/SteamLibrary`
   and remove the one in `/mnt/games`. Then start one game.
@@ -264,8 +282,13 @@ Going back keeps what you wrote on the data disk since step 1.6. It copies the
 games to the external disk and the other areas to their old copies on the
 system disk, switches to the generation that step 1.7 recorded, and recreates
 the ext4 data disk from the external disk. It works until step 1.9 deletes the
-old copies. Run it on the text console, with the session logged out as in
-step 1.4.
+old copies.
+
+Run it on a text console with the graphical session logged out, unlike
+step 1.4. Switching back unmounts `~/.cache`, `~/repos` and the worktrees,
+and an unmount fails while a process holds a file there: the graphical
+session always holds files in `~/.cache`. Stop the same writers as in
+step 1.4, and reboot after it prints `BACK-OK`.
 
 It does not keep `/data/vm`, `/data/models`, `/data/scratch` outside
 `evidence` or `/data/work` outside `orca`. Copy what you need from them by
@@ -307,21 +330,25 @@ sudo nix-env -p /nix/var/nix/profiles/system --switch-generation "$(cat ~/fel64-
   echo BACK-OK
 ```
 
-In Steam, add `/mnt/games/SteamLibrary` again. Before step 1.5, going back
-takes only `sudo mount /mnt/games` and `sudo systemctl start docker.socket`.
-Between steps 1.5 and 1.7, run only the second block from `rmdir` on, or from
-`nv3=` on when step 1.6 has not renamed the old copies yet.
+In Steam, add `/mnt/games/SteamLibrary` again. Since step 1.8, `zaros`
+refuses to activate while the data disk is not Btrfs. The ext4 data disk
+layout is `hosts/zaros/data-disk-ext4.nix` at commit `f094e53`: after going
+back, activate from that commit, or run step 1 again.
+
+Before step 1.5, going back takes only `sudo mount /mnt/games` and
+`sudo systemctl start docker.socket`. Between steps 1.5 and 1.7, run only the
+second block from `rmdir` on, or from `nv3=` on when step 1.6 has not renamed
+the old copies yet.
 
 ### 1.8 Make the step permanent
 
-Until this step, `zaros` is the ext4 layout, and it refuses to activate on the
-Btrfs data disk: a plain `make switch` stops. Once step 1.7 checks pass, merge
-the change that makes the step permanent: `zaros` imports
+Step 1.7 activated the `zaros-data-btrfs` output, and `zaros` kept the ext4
+data disk until this step. This step merges the two: `zaros` imports
 `hosts/zaros/data-disk.nix` and `hosts/zaros/storage.nix`,
-`hosts/zaros/data-disk-ext4.nix` and the `zaros-data-btrfs` output go,
-`zaros-btrfs` imports `zaros` in its place, and the heavy jobs of `AGENTS.md`
-move to `/data/scratch` and `/data/vm`. Until then,
-activate with `make switch HOST=zaros-data-btrfs DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1`.
+`hosts/zaros/data-disk-ext4.nix` and the `zaros-data-btrfs` output are gone,
+`zaros-btrfs` imports `zaros`, and the heavy jobs of `AGENTS.md` use
+`/data/scratch` and `/data/vm`. The new `zaros` has the same toplevel as the
+`zaros-data-btrfs` that step 1.7 activated, so `make switch` changes nothing.
 
 ### 1.9 Delete the old copies
 
