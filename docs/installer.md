@@ -521,12 +521,15 @@ it. Then shut down and boot the installer.
 #### Optional: copy the staging to the external disk
 
 Step 2 does not erase the data disk, so the staging stays there without this
-copy. What the copy protects against is a data disk that fails between the
-Disko script of step 2.3 and `INSTALL-OK`. The Disko script has then erased
-the old system, and without the copy the SOPS age key, the SSH host keys and
-`/home` exist only in the staging. With the copy, steps 2.2 and 2.3 read
-the staging from the external disk instead. The external disk is slow, and
-most of the copy is `/home`.
+copy. The copy protects the staged files against a data disk or a staging
+that fails between the Disko script of step 2.3 and `INSTALL-OK`. The Disko
+script has then erased the old system. Without the copy, the staging holds
+the only copy of the SOPS age key, the SSH host keys, the machine ID, the UID
+and GID maps, `/home` and the state of Tailscale, Bluetooth, libvirt and
+NetworkManager. With the copy, those files survive. Steps 2.2 and 2.3 read
+them from the external disk only when the data disk works but its staging is
+damaged: step 2.3 also formats the data disk, so it does not run without it.
+The external disk is slow, and most of the copy is `/home`.
 
 The staging holds the SOPS age key, which decrypts every secret of this
 repository, and the SSH keys of the host and of `~/.ssh`. On the external
@@ -565,13 +568,16 @@ nothing is erased yet. Step 2.3 formats and mounts the data disk too, so it
 cannot run without it, and its block stops before the Disko script when the
 data disk is missing.
 
-If the data disk mounts but its staging is damaged, nothing is erased yet
-either. Without the optional copy of step 2.1, reboot into the old system,
-delete the staging and run step 2.1 again. `rsync` skips a file whose size and
-time did not change, so a staging that is only updated keeps a damaged file.
+If the data disk mounts but its staging is damaged, and the Disko script of
+step 2.3 has not run, nothing is erased yet either. Without the optional copy
+of step 2.1, reboot into the old system, delete the cache, which holds no
+secrets, and run step 2.1 again with `-I` added to each `rsync` that copies
+and `-c` to the `rsync` that checks for `HOME-OK`. `rsync` otherwise skips a
+file whose size and time did not change, and `nix copy` skips a path that the
+cache lists. Delete nothing else from the staging.
 
 ```sh
-sudo rm -r /data/scratch/migration
+sudo rm -r /data/scratch/migration/cache
 ```
 
 With the optional copy, open the external disk's container instead, which
