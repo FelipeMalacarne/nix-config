@@ -117,6 +117,10 @@ in
     };
   };
 
+  # btop lists every subvolume mount as a disk of its own, each with the whole
+  # filesystem's size and use. Show the system root and one area per disk.
+  home-manager.users.${user}.programs.btop.settings.disks_filter = "/ /data/games";
+
   services.btrfs.autoScrub = {
     enable = true;
     interval = "monthly";
