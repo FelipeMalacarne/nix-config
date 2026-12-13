@@ -10,8 +10,8 @@ describe how the features behave.
   1 TB + 2 TB NVMe. Hyprland/UWSM and Umbriel sessions with the Noctalia shell
   and Noctalia Greeter, gaming, NVIDIA, development and AI integrations. i3 and
   Caelestia stay importable, but zaros does not import them. The 2 TB data
-  disk is on its Disko/Btrfs layout, and zaros refuses to activate while that
-  disk is not Btrfs.
+  disk is on its Disko/Btrfs layout. zaros refuses to activate while that disk
+  is present but not Btrfs, and boots without it.
 - `saradomin` — headless NixOS home server: Intel N95, 16 GB RAM, 512 GB NVMe.
   k3s, Disko, AdGuard Home, SSH and Tailscale.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
@@ -265,10 +265,9 @@ in `/tmp` or the home. Set `TMPDIR` for a job that creates its own temporary
 directory: `/data/vm` for one that makes VM disks, as `vmWithDisko` does, and
 `/data/scratch` otherwise. A rehearsal never writes to
 `/data/scratch/migration`, the reinstall staging of `docs/installer.md`.
-Inside a mount namespace, such as a rehearsal's fake `/data/scratch`, run a
-command through
-`systemd-run --user --scope`: it stays in that namespace, where a plain
-`systemd-run --user` runs in the host's.
+Inside a mount namespace, run a command through `systemd-run --user --scope`:
+it stays in that namespace, where a plain `systemd-run --user` runs in the
+host's.
 
 Agents must finish formatting, evaluation and affected-closure builds before
 claiming a configuration is ready. Activation (`switch`, `test`, `boot`), rollback,

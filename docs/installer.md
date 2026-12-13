@@ -65,9 +65,11 @@ Docker runs its own containerd, whose state lives in the data root, so
 Step 1 copies the data disk to the 4 TB external disk (ext4, label `hd4tb`),
 formats the data disk with the layout of `hosts/zaros/data-disk.nix`, fills
 its areas and activates it. The system disk keeps every file it holds until
-step 1.9, so step 1.7 can go back to the ext4 data disk. Steps 1.1 to 1.7 ran
-on 13 December 2026, with `zaros-data-btrfs`, the output that step 1.8 merged
-into `zaros`.
+step 1.9, so step 1.7 can go back to the ext4 data disk.
+
+Steps 1.1 to 1.7 ran on 13 December 2026, with `zaros-data-btrfs`, the output
+that step 1.8 merged into `zaros`. Steps 1.4 to 1.7 ran from the graphical
+session with Orca's workers paused, and zaros rebooted right after the switch.
 
 ### 1.1 Decide what stays
 
@@ -94,7 +96,8 @@ leave at least 200 GB free on the 1.8 TB data disk, for the staging of step 2.
 ### 1.2 Build on the running host
 
 Build the system and the format script of the data disk while the network
-and the old layout work, and `fuser`, which zaros does not install. Run this
+and the old layout work, and `fuser` and `lsof`, which zaros does not
+install. Run this
 from a checkout of this repository. The links go to the system disk, because
 step 1.6 moves `~/repos`, and they keep the builds from the weekly garbage
 collection until step 1.9.
@@ -106,6 +109,7 @@ nix build --out-link ~/fel64-step1/toplevel \
 nix build --out-link ~/fel64-step1/format \
   .#nixosConfigurations.zaros.config.system.build.formatScript
 nix build --out-link ~/fel64-step1/psmisc --inputs-from . nixpkgs#psmisc
+nix build --out-link ~/fel64-step1/lsof --inputs-from . nixpkgs#lsof
 ```
 
 ### 1.3 Copy the data disk to the external disk
@@ -132,26 +136,26 @@ From here to the reboot of step 1.7, nothing may write to the data disk,
 Steam, the games and every other program with files on `/mnt/games`, close
 the editors and terminals that work in `~/repos` and `~/orca/workspaces`, and
 pause Orca's workers and the other agents. Then stop Docker and the remote
-control, and list what still uses the data disk:
+control, and list what still uses the data disk, `~/repos` or the worktrees.
+The block leaves `~/repos` first, so its own shell does not count:
 
 ```sh
+cd ~
 sudo systemctl stop docker.socket docker.service
 systemctl --user stop claude-remote-control.service
 sudo ~/fel64-step1/psmisc/bin/fuser -vm /mnt/games
+sudo ~/fel64-step1/lsof/bin/lsof -w -n -P -Ki | grep -E " $HOME/(repos|orca/workspaces)(/| |$)"
 ```
 
-Go on only if `fuser` lists no process. If it lists a process of the
-graphical session that you cannot close, log out of the session, log in on a
-text console with Ctrl+Alt+F3 and run the block again.
-
-On 13 December 2026, steps 1.4 to 1.7 ran from the graphical session with
-Orca's workers paused, and zaros rebooted right after the switch. The
-session keeps writing to `~/.cache`, which tolerates it: what it writes there
-after step 1.6 copies `~/.cache` is lost.
+Go on only if neither `fuser` nor `lsof` lists a process. `lsof` lists every
+process with a file or its working directory there. If either lists a process
+of the graphical session that you cannot close, log out of the session, log
+in on a text console with Ctrl+Alt+F3 and run the block again.
 
 Nothing writes to the data disk anymore, so copy what changed since step 1.3
-and check the copy. The external disk then holds the only copy of what cannot be downloaded again:
-the ROMs, the recomps and the pictures. Their check compares content.
+and check the copy. The external disk then holds the only copy of what
+cannot be downloaded again: the ROMs, the recomps and the pictures. Their
+check compares content.
 
 ```sh
 sudo rsync -aHAXx --exclude=/nix-build/ --exclude=/zaros-scratch/ --exclude=/lost+found/ \
@@ -243,9 +247,14 @@ that case, and any other code stops it.
 Reboot as soon as it prints `SWITCH-OK`. The switch mounts the areas over
 the old directories, which needs no closed session, but the programs started
 before it keep their open files and working directories on the system disk.
-After the reboot, every program opens the areas. What the session wrote to
-`~/.cache` between the rename of step 1.6 and the switch stays on the system
-disk, hidden under the mount point, until step 2 erases that disk.
+After the reboot, every program opens the areas.
+
+The session keeps writing to `~/.cache` until the reboot, which a cache
+tolerates. The copy of step 1.6 may hold files that the session was halfway
+through writing, and programs rebuild such files. What it wrote after that
+copy is lost: before the rename of step 1.6 it goes to `~/.cache.nv2`, and
+after it to the system disk under the new mount point, hidden there until
+step 2 erases that disk.
 
 The switch mounts the new areas after systemd-tmpfiles has run, so
 `data-disk-areas.service` and `ollama-models.service` set the areas' owners
@@ -331,9 +340,14 @@ sudo nix-env -p /nix/var/nix/profiles/system --switch-generation "$(cat ~/fel64-
 ```
 
 In Steam, add `/mnt/games/SteamLibrary` again. Since step 1.8, `zaros`
-refuses to activate while the data disk is not Btrfs. The ext4 data disk
-layout is `hosts/zaros/data-disk-ext4.nix` at commit `f094e53`: after going
-back, activate from that commit, or run step 1 again.
+refuses to activate while the data disk is present but not Btrfs. After going
+back, revert the commit of step 1.8, which brings back
+`hosts/zaros/data-disk-ext4.nix`, or run step 1 again. This command names
+that commit:
+
+```sh
+git log -1 --format=%H --diff-filter=D -- hosts/zaros/data-disk-ext4.nix
+```
 
 Before step 1.5, going back takes only `sudo mount /mnt/games` and
 `sudo systemctl start docker.socket`. Between steps 1.5 and 1.7, run only the
@@ -342,13 +356,21 @@ the old copies yet.
 
 ### 1.8 Make the step permanent
 
-Step 1.7 activated the `zaros-data-btrfs` output, and `zaros` kept the ext4
-data disk until this step. This step merges the two: `zaros` imports
-`hosts/zaros/data-disk.nix` and `hosts/zaros/storage.nix`,
-`hosts/zaros/data-disk-ext4.nix` and the `zaros-data-btrfs` output are gone,
-`zaros-btrfs` imports `zaros`, and the heavy jobs of `AGENTS.md` use
-`/data/scratch` and `/data/vm`. The new `zaros` has the same toplevel as the
-`zaros-data-btrfs` that step 1.7 activated, so `make switch` changes nothing.
+Step 1.7 activates the `zaros-data-btrfs` output, and `zaros` keeps the ext4
+data disk. Once the checks of step 1.7 pass, merge the change that makes the
+two one output: `zaros` imports `hosts/zaros/data-disk.nix` and
+`hosts/zaros/storage.nix`, `hosts/zaros/data-disk-ext4.nix` and the
+`zaros-data-btrfs` output go, `zaros-btrfs` imports `zaros`, and the heavy
+jobs of `AGENTS.md` move to `/data/scratch` and `/data/vm`. Before the merge,
+check that the toplevel of `zaros` is the running system:
+
+```sh
+[ "$(nix eval --raw .#nixosConfigurations.zaros.config.system.build.toplevel.outPath)" = \
+  "$(readlink -f /run/current-system)" ] && echo SAME-OK
+```
+
+Then `make switch` changes nothing. That change is pull request #46
+(FEL-64).
 
 ### 1.9 Delete the old copies
 
@@ -459,15 +481,23 @@ prints `CACHE-OK`.
 Then stage the data that the reinstall keeps: `/home` and the Tailscale,
 Bluetooth, libvirt and NetworkManager state. Nothing may write to them during
 the copy, and nothing written after it survives the reinstall. Log out of the
-graphical session, log in on a text console with Ctrl+Alt+F3, and stop
-Docker and the user services as in step 1.4. `rsync -x` stays on the system
-disk, so it leaves out `~/repos`, `~/.cache` and the worktrees, which live on
-the data disk. The check prints nothing when the copy is complete.
+graphical session, log in on a text console with Ctrl+Alt+F3, stop Docker
+and every user service, then list your processes:
+
+```sh
+sudo systemctl stop docker.socket docker.service
+systemctl --user stop claude-remote-control.service
+ps -u "$USER" -o pid,comm
+```
+
+Go on only if `ps` lists nothing but the console's shell, `ps` itself and the
+user manager, `systemd` and `(sd-pam)`. Stop any other process first, and run
+`ps` again. Then copy. `rsync -x` stays on the system disk, so it leaves out
+`~/repos`, `~/.cache` and the worktrees, which live on the data disk. The
+check prints nothing when the copy is complete.
 
 ```sh
 staging=/data/scratch/migration
-sudo systemctl stop docker.socket docker.service
-systemctl --user stop claude-remote-control.service
 sudo rsync -aHAXx /home "$staging/data/" &&
   sudo rsync -aHAX --relative /var/lib/tailscale /var/lib/bluetooth /var/lib/libvirt \
     /etc/NetworkManager/system-connections "$staging/data/" &&

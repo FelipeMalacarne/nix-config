@@ -320,10 +320,8 @@ in
             message = "The tmpfiles rules for the data disk's areas, Docker's volumes and Ollama's models must apply again once their mounts are there.";
           }
           {
-            assertion = lib.all (
-              host: lib.hasInfix (dataPartition host) (host.system.preSwitchChecks.dataDiskLayout or "")
-            ) zarosLayouts;
-            message = "Every zaros layout must refuse to activate while the data disk is not Btrfs.";
+            assertion = lib.all (host: host.system.preSwitchChecks ? dataDiskLayout) zarosLayouts;
+            message = "Every zaros layout must check the data disk's filesystem before it activates.";
           }
         ];
       };
