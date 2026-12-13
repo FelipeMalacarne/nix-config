@@ -9,18 +9,17 @@ describe how the features behave.
 - `zaros` — main NixOS workstation: Ryzen 7 7800X3D, RTX 4070 SUPER (NVENC),
   1 TB + 2 TB NVMe. Hyprland/UWSM and Umbriel sessions with the Noctalia shell
   and Noctalia Greeter, gaming, NVIDIA, development and AI integrations. i3 and
-  Caelestia stay importable, but zaros does not import them.
+  Caelestia stay importable, but zaros does not import them. The 2 TB data
+  disk is on its Disko/Btrfs layout, and zaros refuses to activate while that
+  disk is not Btrfs.
 - `saradomin` — headless NixOS home server: Intel N95, 16 GB RAM, 512 GB NVMe.
   k3s, Disko, AdGuard Home, SSH and Tailscale.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
 - `macbook` — Apple Silicon nix-darwin laptop with yabai, skhd and SketchyBar.
-- `zaros-data-btrfs` — zaros with the 2 TB data disk on its Disko/Btrfs layout,
-  step 1 of `docs/installer.md`. It refuses to activate while that disk is not
-  Btrfs.
-- `zaros-btrfs` — zaros on the Disko/Btrfs layouts of both disks, step 2 of
-  `docs/installer.md` (FEL-93). `zaros` keeps the installed ext4 layouts until
-  each step runs; each system-disk layout refuses to activate on the other's
-  root filesystem.
+- `zaros-btrfs` — zaros with the system disk on its Disko/Btrfs layout too,
+  step 2 of `docs/installer.md` (FEL-93). `zaros` keeps the installed ext4
+  system disk until that step runs; each system-disk layout refuses to
+  activate on the other's root filesystem.
 - `installer` — the installer and rescue ISO, `nix build .#installer-iso`.
 
 Games and GPU-accelerated workloads run on zaros only. That includes Sunshine,
@@ -260,15 +259,14 @@ cross-host activation requires `DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1`. Rollback
 never accepts cross-host overrides. There is no CI; run the checks locally.
 
 On zaros, heavy jobs such as `nix copy`, `mkfs`, disk images and VMs stay off
-the system disk. Their work files go under `/mnt/games/zaros-scratch` and
-rehearsal evidence under `/mnt/games/nix-config-evidence`, never in `/tmp` or
-the home. Set `TMPDIR=/mnt/games/zaros-scratch` for a job that creates its own
-temporary directory, as `vmWithDisko` does. After step 1 of
-`docs/installer.md`, work files go under `/data/scratch`, evidence under
-`/data/scratch/evidence` and VM disks under `/data/vm`. A
-rehearsal never writes to `/data/scratch/migration`, the reinstall staging of
-`docs/installer.md`. Inside a mount namespace, such as a rehearsal's fake
-`/mnt/games`, run a command through
+the system disk. Their work files go under `/data/scratch`, rehearsal
+evidence under `/data/scratch/evidence` and VM disks under `/data/vm`, never
+in `/tmp` or the home. Set `TMPDIR` for a job that creates its own temporary
+directory: `/data/vm` for one that makes VM disks, as `vmWithDisko` does, and
+`/data/scratch` otherwise. A rehearsal never writes to
+`/data/scratch/migration`, the reinstall staging of `docs/installer.md`.
+Inside a mount namespace, such as a rehearsal's fake `/data/scratch`, run a
+command through
 `systemd-run --user --scope`: it stays in that namespace, where a plain
 `systemd-run --user` runs in the host's.
 

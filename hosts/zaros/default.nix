@@ -7,7 +7,8 @@
     ./desktop.nix
     ./power.nix
     ./backups.nix
-    ./data-disk-ext4.nix
+    ./data-disk.nix
+    ./storage.nix
     # profiles
     base
     desktop
