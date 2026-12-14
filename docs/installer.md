@@ -397,9 +397,10 @@ disk until step 2 is over.
 
 Step 2 reinstalled the system disk on Btrfs on 13 December 2026 (FEL-93),
 from the `zaros-btrfs` output of commit `091b379`. That output then became
-`zaros`, which this step now installs. The reinstalled system lacks the btop
-change of pull request #47, merged after the staging, and a
-`make switch HOST=zaros` from `main` brings it in. Run this step again to
+`zaros`, which this step now installs. The reinstalled system lacked the btop
+change of pull request #47, merged after the staging. A switch to
+`zaros-btrfs` brought it in the same evening, and `zaros` now builds that same
+system, so a switch to `zaros` changes nothing. Run this step again to
 reinstall the system disk on the same layout, for example after the disk is
 replaced. The data disk keeps every file it holds.
 
@@ -413,8 +414,8 @@ The steps below reinstall Zaros on the layout of
 `hosts/zaros/system-disk.nix`. The staging directory is
 `/data/scratch/migration` on the data disk, whose contents the reinstall
 keeps. Step 2.1 creates it and stages what the first boot needs and the data
-that the reinstall keeps. Copying the staging to an
-encrypted container on the external disk is optional. Step 2.3 restores the
+that the reinstall keeps. Copying the staging to an encrypted container on the
+external disk is optional. Step 2.3 restores the
 staging before the first boot, so no service starts on empty state.
 
 Before step 2.1, check that the SOPS age key, whose public key is `&main` in
@@ -435,6 +436,14 @@ credential key decrypts what `systemd-creds` encrypted, such as libvirt's
 secrets key. Then build the Disko script and the system, copy both into a
 binary cache and check the cache. Run these commands from a checkout of this
 repository.
+
+systemd creates the credential key when something first encrypts with it, as
+`virt-secret-init-encryption.service` does at libvirt's first start. If
+`sudo ls /var/lib/systemd/credential.secret` finds no file, nothing needs
+it: leave it out of the `rsync` below, the `ls` of step 2.2 and the `cmp` of
+step 2.4. `systemd-creds` may also seal a credential to the TPM. The staged
+key then decrypts it only on the same mainboard; after a mainboard or TPM
+change, step 2.4 tells what to do when libvirt fails.
 
 ```sh
 staging=/data/scratch/migration
@@ -699,12 +708,10 @@ staging has no way back. Install a new system, restore `~/Documents`, the
 Minecraft saves and the RuneLite screenshots from Restic, and take the SOPS
 age key from its other copy.
 
-### 2.4 Delete the staged host state
+### 2.4 Check the new system
 
-The staged host state holds the SOPS age key, which decrypts every secret of
-this repository, the SSH host keys and the credential key. Delete it once the
-new system runs with them. Check first that the secrets are decrypted, that
-the system has the staged keys and that no unit failed:
+Check that the secrets are decrypted, that the system has the staged keys and
+that no unit failed:
 
 ```sh
 staging=/data/scratch/migration
@@ -716,18 +723,43 @@ for f in "$staging/host/var/lib/sops-age/keys.txt" "$staging"/host/etc/ssh/ssh_h
 done
 ```
 
-Go on only if `systemctl --failed` lists no unit, `ls` lists the secrets and
-`cmp` prints nothing.
+Go on to step 2.5 only if `systemctl --failed` lists no unit, `ls` lists the
+secrets and `cmp` prints nothing. If `systemctl --failed` lists
+`libvirtd.service`, read the next section.
 
-#### libvirtd fails with 243/CREDENTIALS
+#### Only if libvirtd fails with 243/CREDENTIALS
 
-The reinstall of 13 December 2026 did not stage the credential key, and
-`libvirtd.service` failed with `status=243/CREDENTIALS` and `Failed to
-determine local credential key`. It could not decrypt libvirt's secrets key,
-`/var/lib/libvirt/secrets/secrets-encryption-key`, which `systemd-creds`
-encrypted with the old system's credential key. Without that credential key,
-the secrets key is lost. Delete it, and `virt-secret-init-encryption.service`
-creates a new one with a new credential key:
+libvirtd fails this way when it cannot decrypt libvirt's secrets key,
+`/var/lib/libvirt/secrets/secrets-encryption-key`, with the host's credential
+key. Check the symptom first:
+
+```sh
+systemctl status libvirtd --no-pager | grep -F 243/CREDENTIALS
+journalctl -b -u libvirtd --no-pager | grep -i 'credential'
+```
+
+Go on only if both print a line, such as `status=243/CREDENTIALS` and
+`Failed to determine local credential key`. Otherwise libvirtd fails for another
+reason, and this section does not apply.
+
+If the staging holds a credential key, the new system lacks it or has another
+one, and the `cmp` of step 2.4 reported that. Restore it from the staging:
+
+```sh
+staging=/data/scratch/migration
+sudo install -m 0400 "$staging/host/var/lib/systemd/credential.secret" /var/lib/systemd/ &&
+  sudo systemctl restart libvirtd.service && systemctl is-active libvirtd
+```
+
+Go on to step 2.5 once it prints `active`.
+
+Without the old credential key, libvirt's secrets key is lost. That happens
+when the staging holds no credential key, or when libvirtd still fails after
+the restore because the secrets key is also sealed to a TPM that changed. The
+reinstall of 13 December 2026 did not stage the credential key, and libvirtd
+failed this way. Then delete libvirt's secrets key, and
+`virt-secret-init-encryption.service` creates a new one with a new credential
+key:
 
 ```sh
 sudo rm /var/lib/libvirt/secrets/secrets-encryption-key
@@ -736,11 +768,18 @@ sudo systemctl restart libvirtd.service
 systemctl is-active libvirtd
 ```
 
-Go on once it prints `active`. The secrets that libvirt stored with the old
-key, which `sudo virsh secret-list` lists, no longer decrypt: set each value
-again with `virsh secret-set-value`.
+Go on to step 2.5 once it prints `active`. The secrets that libvirt stored
+with the old key, which `sudo virsh secret-list` lists, no longer decrypt: set
+each value again with `virsh secret-set-value`.
+
+### 2.5 Delete the staging
+
+The staged host state holds the SOPS age key, which decrypts every secret of
+this repository, the SSH host keys and the credential key. Delete it once
+step 2.4 has shown that the new system has them:
 
 ```sh
+staging=/data/scratch/migration
 sudo rm -r "${staging:?}/host"
 ```
 

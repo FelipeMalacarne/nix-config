@@ -180,6 +180,10 @@ in
             assertion = lib.all (host: host.system.preSwitchChecks ? dataDiskLayout) zarosLayouts;
             message = "Every zaros layout must check the data disk's filesystem before it activates.";
           }
+          {
+            assertion = lib.all (host: host.system.preSwitchChecks ? systemDiskLayout) zarosLayouts;
+            message = "Every zaros layout must check the system disk's filesystem before it activates.";
+          }
         ];
       };
     };
