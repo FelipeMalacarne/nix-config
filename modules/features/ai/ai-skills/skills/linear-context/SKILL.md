@@ -48,10 +48,26 @@ its key opens or merges.
 
 Without a repo, or when asked for an overview, use the overview mode below.
 
+## History
+
+Closed issues are archived to stay under the plan's limit on active issues.
+Archiving deletes nothing: an archived issue keeps its description, comments
+and links, and remains the record of how the work went.
+
+- Pass `includeArchived: true` to `list_issues` whenever you look at the past:
+  how something was decided, where earlier work stopped, or a duplicate before
+  you create an issue. Without it, archived issues do not appear.
+- Text search ranks archived issues poorly. Search with words the title would
+  contain, try two or three phrasings, and follow `cursor` while `hasNextPage`
+  is true before you conclude no issue exists. An identifier such as `FEL-142`
+  always finds it.
+- Archive closed issues to free space. Never delete one for that: deletion is
+  permanent once the trash is emptied.
+
 ## While working
 
 - **Every substantive task has an issue.** Search with `list_issues` (query,
-  project) before you create one. Move it to `In Progress` when you start, and
+  project, `includeArchived: true`) before you create one. Move it to `In Progress` when you start, and
   work on its `gitBranchName`, or a branch that contains its key, so the GitHub
   integration links the PR.
 - **Create issues on your own** for bugs, debt, follow-ups or ideas you find,
