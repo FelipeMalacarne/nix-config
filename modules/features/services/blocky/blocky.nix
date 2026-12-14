@@ -70,7 +70,9 @@
               }
             ];
             blocking = {
-              denylists.ads = [ "https://big.oisd.nl/domainswild2" ];
+              # Blocky blocks a plain entry only as an exact name; the
+              # `*.domain` entries of this format also cover subdomains.
+              denylists.ads = [ "https://big.oisd.nl/domainswild" ];
               # An inline list is a multi-line string; Blocky reads a single line as a URL.
               allowlists = lib.optionalAttrs (cfg.allowedDomains != [ ]) {
                 ads = [ (lib.concatLines cfg.allowedDomains) ];

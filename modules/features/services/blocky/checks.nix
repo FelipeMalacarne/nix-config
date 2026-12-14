@@ -66,6 +66,12 @@
             message = "Blocky must resolve through encrypted upstreams.";
           }
           {
+            # domainswild2 lists bare names, which Blocky matches exactly and
+            # so lets every subdomain of an ad domain through.
+            assertion = lib.all (url: !lib.hasSuffix "domainswild2" url) settings.blocking.denylists.ads;
+            message = "Blocklists must use wildcard entries so subdomains are blocked too.";
+          }
+          {
             assertion =
               settings.blocking.clientGroupsBlock.default == [ "ads" ]
               && settings.blocking.allowlists.ads == [ "a.example\nb.example\n" ];
