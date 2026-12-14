@@ -35,8 +35,7 @@ edit together.
 
 | Host | Local settings files |
 |---|---|
-| `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths, `ext4.nix` for the installed ext4 system disk, `data-disk.nix` for the Disko/Btrfs layout of the data disk, with the scratch and VM directories, and `storage.nix`, which points services and the Nix build directory at its areas |
-| `zaros-btrfs` | `settings.nix` drops `zaros/ext4.nix`; it is `zaros` with `zaros/disk.nix`, the Disko/Btrfs layout of the system disk, until the system disk is reinstalled, step 2 of [docs/installer.md](docs/installer.md) |
+| `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths, `system-disk.nix` for the Disko/Btrfs layout of the system disk, `data-disk.nix` for the Disko/Btrfs layout of the data disk, with the scratch and VM directories, `data-disk-services.nix`, which points services and the Nix build directory at its areas, and `vm.nix`, which boots both layouts in QEMU; [docs/installer.md](docs/installer.md) reinstalls the system disk |
 | `installer` | `settings.nix` for the installer ISO: flakes, Disko, rsync, ZFS and SSH keys (`nix build .#installer-iso`); [docs/installer.md](docs/installer.md) reinstalls a host with it offline |
 | `macbook` | `desktop.nix` for Firefox profiles and the shortcut to the personal profile |
 | `saradomin` | `network.nix` for DNS and cluster access, `storage.nix` for media and download directories |

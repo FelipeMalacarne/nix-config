@@ -11,14 +11,18 @@ Zaros has two NVMe disks. The system disk, a 1 TB KINGSTON SNV2S1000G at
 `pci-0000:10:00.0-nvme-1`, is DRAM-less QLC and stalls under sustained writes.
 It keeps only `/`, `/nix` and `/home`. The data disk, a 2 TB KINGSTON
 SNV3S2000G at `pci-0000:02:00.0-nvme-1`, takes every heavy write. Two steps
-move zaros to that layout. Step 1 moved the data disk on 13 December 2026,
-and step 2, the reinstall of the system disk, has its own output. Everything
-on the data disk lives under `/data`, except `~/repos` and `~/.cache`.
+moved zaros to that layout on 13 December 2026: step 1 moved the data disk,
+and step 2 reinstalled the system disk. Step 2 also serves any later
+reinstall of the system disk. Everything on the data disk lives under `/data`,
+except `~/repos` and `~/.cache`.
 
-| Output | System disk | Data disk | Applied by |
-| --- | --- | --- | --- |
-| `zaros` | installed ext4 | Btrfs, `hosts/zaros/data-disk.nix` | step 1, `switch` |
-| `zaros-btrfs` | Btrfs, `hosts/zaros/disk.nix` | Btrfs, as in step 1 | step 2, reinstall |
+| Disk | Layout | File |
+| --- | --- | --- |
+| System | ESP, swap and Btrfs: `@root`, `@home`, `@home-snapshots`, `@nix` | `hosts/zaros/system-disk.nix` |
+| Data | Btrfs, one subvolume per area | `hosts/zaros/data-disk.nix` |
+
+Each layout refuses to activate while its disk holds another filesystem.
+`hosts/zaros/vm.nix` boots both layouts in QEMU.
 
 `hosts/zaros/data-disk.nix` declares the data disk's areas without naming a
 service. The Btrfs filesystem has the label `data`. Every area is a
@@ -38,8 +42,8 @@ without the disk:
 | `@models` | `/data/models` | Local AI models, Ollama's in `/data/models/ollama` |
 | `@scratch` | `/data/scratch` | Heavy jobs' work files, evidence and the step 2 staging |
 
-`hosts/zaros/storage.nix` points each service at its area. Docker, the
-nix-daemon and Ollama start only when their area is mounted
+`hosts/zaros/data-disk-services.nix` points each service at its area.
+Docker, the nix-daemon and Ollama start only when their area is mounted
 (`RequiresMountsFor`), so a missing data disk never fills the system disk.
 The Docker and nix-daemon sockets wait for it too. Without the disk, zaros
 boots 10 seconds later, when the device times out, and `docker` and `nix`
@@ -359,10 +363,11 @@ the old copies yet.
 Step 1.7 activates the `zaros-data-btrfs` output, and `zaros` keeps the ext4
 data disk. Once the checks of step 1.7 pass, merge the change that makes the
 two one output: `zaros` imports `hosts/zaros/data-disk.nix` and
-`hosts/zaros/storage.nix`, `hosts/zaros/data-disk-ext4.nix` and the
-`zaros-data-btrfs` output go, `zaros-btrfs` imports `zaros`, and the heavy
-jobs of `AGENTS.md` move to `/data/scratch` and `/data/vm`. Before the merge,
-check that the toplevel of `zaros` is the running system:
+`hosts/zaros/storage.nix` (now `data-disk-services.nix`),
+`hosts/zaros/data-disk-ext4.nix` and the `zaros-data-btrfs` output go, the
+output of step 2 imports `zaros`, and the heavy jobs of `AGENTS.md` move to
+`/data/scratch` and `/data/vm`. Before the merge, check that the toplevel of
+`zaros` is the running system:
 
 ```sh
 [ "$(nix eval --raw .#nixosConfigurations.zaros.config.system.build.toplevel.outPath)" = \
@@ -390,16 +395,25 @@ disk until step 2 is over.
 
 ## Step 2: reinstall without network
 
+Step 2 reinstalled the system disk on Btrfs on 13 December 2026 (FEL-93),
+from the `zaros-btrfs` output of commit `091b379`. That output then became
+`zaros`, which this step now installs. The reinstalled system lacks the btop
+change of pull request #47, merged after the staging, and a
+`make switch HOST=zaros` from `main` brings it in. Run this step again to
+reinstall the system disk on the same layout, for example after the disk is
+replaced. The data disk keeps every file it holds.
+
 The installer needs no network when it gets everything already built. Build
 the host's Disko script and system on the running host, and copy both into a
 binary cache on a disk the reinstall keeps. The installer then evaluates
 nothing. `disko --flake` and `nixos-install --flake` evaluate the flake, and
 they fetch its inputs from the network.
 
-The steps below reinstall Zaros on its Btrfs layout, after step 1. The
-staging directory is `/data/scratch/migration` on the data disk, whose
-contents the reinstall keeps. Step 2.1 creates it and stages what the first
-boot needs and the data that the reinstall keeps. Copying the staging to an
+The steps below reinstall Zaros on the layout of
+`hosts/zaros/system-disk.nix`. The staging directory is
+`/data/scratch/migration` on the data disk, whose contents the reinstall
+keeps. Step 2.1 creates it and stages what the first boot needs and the data
+that the reinstall keeps. Copying the staging to an
 encrypted container on the external disk is optional. Step 2.3 restores the
 staging before the first boot, so no service starts on empty state.
 
@@ -415,19 +429,22 @@ the stick as safe as the key.
 ### 2.1 Stage on the running host
 
 Copy the host state that the first boot needs: the SOPS age key, the UID and
-GID allocations in `/var/lib/nixos`, the SSH host keys and the machine ID.
-Then build the Disko script and the system, copy both into a binary cache
-and check the cache. Run these commands from a checkout of this repository.
+GID allocations in `/var/lib/nixos`, the SSH host keys, the machine ID and
+the host's credential key, `/var/lib/systemd/credential.secret`. The
+credential key decrypts what `systemd-creds` encrypted, such as libvirt's
+secrets key. Then build the Disko script and the system, copy both into a
+binary cache and check the cache. Run these commands from a checkout of this
+repository.
 
 ```sh
 staging=/data/scratch/migration
 mkdir -p "$staging"
 sudo rsync -aHAX --relative /var/lib/sops-age /var/lib/nixos /etc/ssh/ssh_host_* \
-  /etc/machine-id "$staging/host/"
+  /etc/machine-id /var/lib/systemd/credential.secret "$staging/host/"
 nix build --no-link --print-out-paths \
-  .#nixosConfigurations.zaros-btrfs.config.system.build.diskoScript > "$staging/disko"
+  .#nixosConfigurations.zaros.config.system.build.diskoScript > "$staging/disko"
 nix build --no-link --print-out-paths \
-  .#nixosConfigurations.zaros-btrfs.config.system.build.toplevel > "$staging/toplevel"
+  .#nixosConfigurations.zaros.config.system.build.toplevel > "$staging/toplevel"
 systemd-run --user --scope --quiet -- \
   nix copy --to "file://$staging/cache?compression=zstd" \
   "$(cat "$staging/disko")" "$(cat "$staging/toplevel")"
@@ -610,7 +627,8 @@ blkid /dev/disk/by-partlabel/disk-storage-data
 host=/staging/migration/host
 data=/staging/migration/data
 ls -l "$host/var/lib/sops-age/keys.txt" "$host"/etc/ssh/ssh_host_* "$host/etc/machine-id" \
-  "$host/var/lib/nixos/uid-map" "$host/var/lib/nixos/gid-map"
+  "$host/var/lib/nixos/uid-map" "$host/var/lib/nixos/gid-map" \
+  "$host/var/lib/systemd/credential.secret"
 ls -d "$data/home/felipe" "$data/var/lib/tailscale" \
   "$data/var/lib/bluetooth" "$data/var/lib/libvirt" "$data/etc/NetworkManager/system-connections"
 ls -d /sys/firmware/efi
@@ -670,7 +688,8 @@ the system disk and then fail on the data disk, or format it.
 
 Reboot without the installer only after the block prints `INSTALL-OK`. If it
 stops earlier, boot the installer again and repeat from step 2.2. Keep
-`/data/scratch/migration/data` until step 5 of the FEL-93 runbook passes.
+`/data/scratch/migration/data` until you have checked that the new system
+holds your files and that its services work.
 
 To go back before the block runs, reboot into the old system. After the
 Disko script, the old system disk is gone: run step 2.3 again. If the data
@@ -683,19 +702,43 @@ age key from its other copy.
 ### 2.4 Delete the staged host state
 
 The staged host state holds the SOPS age key, which decrypts every secret of
-this repository, and the SSH host keys. Delete it once the new system runs
-with them. Check first that the secrets are decrypted and that the system has
-the staged keys:
+this repository, the SSH host keys and the credential key. Delete it once the
+new system runs with them. Check first that the secrets are decrypted, that
+the system has the staged keys and that no unit failed:
 
 ```sh
 staging=/data/scratch/migration
+systemctl --failed
 sudo ls /run/secrets
-for f in "$staging/host/var/lib/sops-age/keys.txt" "$staging"/host/etc/ssh/ssh_host_*; do
+for f in "$staging/host/var/lib/sops-age/keys.txt" "$staging"/host/etc/ssh/ssh_host_* \
+  "$staging/host/var/lib/systemd/credential.secret"; do
   sudo cmp "$f" "/${f#"$staging/host/"}"
 done
 ```
 
-Go on only if `ls` lists the secrets and `cmp` prints nothing.
+Go on only if `systemctl --failed` lists no unit, `ls` lists the secrets and
+`cmp` prints nothing.
+
+#### libvirtd fails with 243/CREDENTIALS
+
+The reinstall of 13 December 2026 did not stage the credential key, and
+`libvirtd.service` failed with `status=243/CREDENTIALS` and `Failed to
+determine local credential key`. It could not decrypt libvirt's secrets key,
+`/var/lib/libvirt/secrets/secrets-encryption-key`, which `systemd-creds`
+encrypted with the old system's credential key. Without that credential key,
+the secrets key is lost. Delete it, and `virt-secret-init-encryption.service`
+creates a new one with a new credential key:
+
+```sh
+sudo rm /var/lib/libvirt/secrets/secrets-encryption-key
+sudo systemctl restart virt-secret-init-encryption.service
+sudo systemctl restart libvirtd.service
+systemctl is-active libvirtd
+```
+
+Go on once it prints `active`. The secrets that libvirt stored with the old
+key, which `sudo virsh secret-list` lists, no longer decrypt: set each value
+again with `virsh secret-set-value`.
 
 ```sh
 sudo rm -r "${staging:?}/host"
@@ -708,7 +751,7 @@ longer want to reinstall from them:
 rm -r /data/scratch/migration/cache /data/scratch/migration/disko /data/scratch/migration/toplevel
 ```
 
-Once step 5 of the FEL-93 runbook passes, delete the staged data:
+Once you have checked the new system, delete the staged data:
 
 ```sh
 sudo rm -r /data/scratch/migration/data
