@@ -46,7 +46,12 @@ The `zfs` feature (`modules/features/system/zfs/`) sets the rest:
 - The `media` pool is imported after the boot pools are mounted, and nothing
   waits for it. Without the USB disk, `zfs-import-media.service` tries for
   about a minute and fails alone; saradomin boots and k3s starts. Only the
-  pods with a volume on `media` stay pending.
+  pods with a volume on `media` stay pending. Nothing retries the import:
+  once the USB disk is back, run
+  `sudo systemctl restart zfs-import-media.service`.
+- `media` has `failmode=continue`. If the USB disk drops while the pool is
+  imported, new writes fail with EIO instead of blocking every `zfs` and
+  `zpool` command, including those of the OpenEBS agent.
 - Saradomin never forces an import. A pool last imported under another host
   ID needs `zpool import -f`, once, by hand.
 
@@ -73,16 +78,66 @@ fixed size of 4 GiB, too small for the swap and the reservation.
 
 ## Phase 1: ZFS on the running system
 
+### 1.0 Boot the newest generation without ZFS
+
+On 14 December 2026, saradomin ran kernel 6.18.46 from a system that is no
+longer in its profile, and none of the generations in its boot menu had
+booted. Boot the newest one first, so that phase 1 has a way back that is
+known to boot. Before the reboot, add the running system to the profile
+again, so the boot menu keeps it if the newest generation fails:
+
+```sh
+uname -r
+booted=$(readlink -f /run/booted-system)
+newest=$(readlink -f /nix/var/nix/profiles/system)
+sudo nix-env -p /nix/var/nix/profiles/system --set "$booted" &&
+  sudo nix-env -p /nix/var/nix/profiles/system --set "$newest" &&
+  sudo "$newest/bin/switch-to-configuration" boot &&
+  sudo bootctl list --no-pager
+```
+
+Go on only if `bootctl` lists a generation with the running kernel and the
+newest generation, with a later number, as the default. Then reboot:
+
+```sh
+sudo reboot
+```
+
+Once saradomin is back, check it:
+
+```sh
+uname -r
+readlink -f /run/booted-system /nix/var/nix/profiles/system
+readlink /nix/var/nix/profiles/system
+systemctl --failed --no-pager
+systemctl is-active k3s.service blocky.service tailscaled.service
+sudo k3s kubectl get nodes
+tailscale status | head -n 3
+```
+
+Go on only if all of these are true:
+
+- Both `readlink -f` lines print the same path.
+- k3s, Blocky and Tailscale are `active`, the node is `Ready`, and Tailscale
+  is connected as saradomin.
+
+Write down the generation number in `system-<N>-link`. Generation N is the
+way back for the rest of phase 1. Also write down the units that
+`systemctl --failed` lists: they failed before ZFS.
+
+If the newest generation does not boot or fails a check, select the
+generation with the old kernel in the boot menu and stop here. The weekly
+garbage collection deletes generations older than 7 days except the current
+one, so run step 1.1 within the week.
+
 ### 1.1 Boot the transition system
 
 The `saradomin` output on the ext4 layout loads ZFS, imports `media` when it
 exists and runs smartd. Its kernel may differ from the running one, and only
 the new kernel has the ZFS module, so boot into it rather than switch. On
-saradomin, from an up-to-date checkout of `main`, note the units that fail
-already, then boot:
+saradomin, from an up-to-date checkout of `main`:
 
 ```sh
-systemctl --failed --no-pager
 make boot HOST=saradomin
 sudo reboot
 ```
@@ -93,8 +148,8 @@ does not exist yet. Once saradomin is back, check it:
 ```sh
 hostid
 cat /sys/module/zfs/parameters/zfs_arc_max
-systemctl --failed
-journalctl -b -u zfs-import-media.service --no-pager | tail -n 3
+systemctl --failed --no-pager
+journalctl -b -u zfs-import-media.service -o cat | grep -F "cannot import 'media'"
 systemctl is-active k3s.service
 ```
 
@@ -102,13 +157,14 @@ Go on only if all of these are true:
 
 - `hostid` prints `c9f0eb3c`.
 - `zfs_arc_max` is `3221225472`.
-- `systemctl --failed` lists `zfs-import-media.service` and nothing that it
-  did not list before the reboot.
-- The journal ends with `cannot import 'media': no such pool available`.
+- `systemctl --failed` lists `zfs-import-media.service` and no unit that
+  step 1.0 did not list.
+- `grep` prints `cannot import 'media': no such pool available`.
 - k3s is `active`.
 
-To go back, select the previous generation in the boot menu, or run
-`make rollback HOST=saradomin` and reboot.
+To go back, select generation N of step 1.0 in the boot menu, or run
+`make rollback HOST=saradomin`, which makes generation N the default again,
+and reboot.
 
 ### 1.2 Check the 4 TB disk
 
@@ -138,12 +194,13 @@ Go on only if all of these are true:
 `media/k8s` is the parent of the `hdd` class's volumes, and `media/reserved`
 keeps 200 GiB, about 5 %, free for ZFS and for deletes. The pool and its
 datasets mount nowhere; OpenEBS mounts each volume. The `hdd` class sets
-`recordsize=1M` on its volumes.
+`recordsize=1M` on its volumes. `failmode=continue` keeps a lost USB disk
+from blocking the `zfs` commands; see [The layout](#the-layout).
 
 ```sh
 : "${disk:?}" &&
   sudo wipefs --all "${disk}-part1" "$disk" &&
-  sudo zpool create -o ashift=12 \
+  sudo zpool create -o ashift=12 -o failmode=continue \
     -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl -O mountpoint=none \
     media "$disk" &&
   sudo zfs create -o mountpoint=none media/k8s &&
@@ -158,11 +215,12 @@ and let the service import it:
 sudo zpool export media &&
   sudo systemctl restart zfs-import-media.service &&
   zpool status media &&
+  zpool get -H -o value failmode media &&
   zfs list -r -o name,mountpoint,refreservation,compression media
 ```
 
-Go on only if the first block printed `MEDIA-OK`, the pool is `ONLINE` and
-`zfs list` shows `media`, `media/k8s` and `media/reserved` with mount point
+Go on only if the first block printed `MEDIA-OK`, the pool is `ONLINE`, its
+failmode is `continue` and `zfs list` shows `media`, `media/k8s` and `media/reserved` with mount point
 `none`. If `zpool create` fails, nothing else changed: read its error and
 run the block again.
 
@@ -191,10 +249,12 @@ needs. The staging is a dataset mounted at `/mnt/staging`:
 sudo zfs create -o mountpoint=/mnt/staging media/staging
 ```
 
-`zfs-import-media.service` mounts it again at every boot. Stage three things:
+`zfs-import-media.service` mounts it again at every boot. Stage four things:
 
 - `host/`: the host state that phase 3 copies into the new system, as a
   tree rooted at `/`.
+- `home/`: all of `/home/felipe`, with `docker/arcane`, `.claude`, `.config`
+  and `.zsh_history`. Phase 4 restores it.
 - `postgres/`: a dump of the CNPG cluster. The gielinor pull request defines
   how to take it and how to restore it.
 - `pvcs/`: the volumes of the `local-path` class, which k3s keeps in
@@ -212,23 +272,37 @@ sudo rsync -aHAX --relative /var/lib/sops-age /etc/ssh/ssh_host_* /etc/machine-i
   /mnt/staging/host/
 ```
 
-Then copy the volumes, and check that the copy is complete. The check prints
-nothing when it is:
+The reinstall erases the rest of the SSD's state on purpose:
+
+- `/var/lib/ai-memory`, of a feature removed in 52aa03f.
+- `/var/lib/AdGuardHome` and `/var/lib/private/AdGuardHome`: Blocky replaced
+  AdGuard Home.
+- `/var/lib/docker`: Docker is no longer in saradomin's configuration.
+- The rest of `/var/lib`, such as `kubelet`, `cni`, `systemd` and the k3s
+  datastore, which the new system and k3s create again, empty.
+
+Then copy the home and the volumes, and check that each copy is complete. A
+check prints nothing when its copy is:
 
 ```sh
+sudo rsync -aHAX --numeric-ids /home/felipe /mnt/staging/home/ &&
+  sudo rsync -aHAXn --numeric-ids --itemize-changes /home/felipe /mnt/staging/home/
 sudo rsync -aHAX /var/lib/rancher/k3s/storage /mnt/staging/pvcs/ &&
   sudo rsync -aHAXn --itemize-changes /var/lib/rancher/k3s/storage /mnt/staging/pvcs/
 ```
 
-Go on only if the dump is in `postgres/`, the check printed nothing, and
-this lists every file:
+The home check may list files that the running session writes, such as
+`.zsh_history`; run the home copy again just before phase 3. Go on only if
+the dump is in `postgres/`, the volumes check printed nothing, and this lists
+every file:
 
 ```sh
 host=/mnt/staging/host
 sudo ls -l "$host/var/lib/sops-age/keys.txt" "$host"/etc/ssh/ssh_host_* "$host/etc/machine-id" \
   "$host/var/lib/nixos/uid-map" "$host/var/lib/nixos/gid-map" \
   "$host/var/lib/rancher/k3s/server/token" "$host/var/lib/rancher/k3s/server/tls/server-ca.crt"
-sudo ls -d "$host/var/lib/tailscale"
+sudo ls -d "$host/var/lib/tailscale" /mnt/staging/home/felipe/docker/arcane
+sudo ls -l /mnt/staging/home/felipe/.zsh_history
 ```
 
 Also check that the SOPS age key, whose public key is `&main` in
@@ -305,24 +379,63 @@ Otherwise power-cycle saradomin, which boots the installed system again.
 
 ### 3.3 Erase and install
 
-The Disko script erases only `pci-0000:00:17.0-ata-2.0`. The `disko` phase
-first destroys what is on that disk, then creates and mounts the layout. The
-`reboot` phase exports `rpool`; without that export, the new system, which
-never forces an import, does not import `rpool` that the installer imported
-last.
+The new system never forces an import, so its initrd imports `rpool` only if
+the pool was exported or was last imported under the host ID `c9f0eb3c`. The
+installer has its own host ID, `8425e349`, and the `reboot` phase of
+nixos-anywhere 1.13.0 runs `zpool export -a || true`, which hides a failed
+export. So give the installer saradomin's host ID before the Disko script
+creates `rpool`, and export the pool by hand before the reboot.
+
+Set the host ID. The installer's `/etc/hostid` comes from its configuration
+and may be a link into its read-only store, so replace it with a file:
+
+```sh
+ssh root@saradomin 'rm -f /etc/hostid && zgenhostid c9f0eb3c && hostid'
+```
+
+Go on only if `hostid` prints `c9f0eb3c`. Then erase and install, without the
+`reboot` phase. The Disko script erases only `pci-0000:00:17.0-ata-2.0`: the
+`disko` phase first destroys what is on that disk, then creates and mounts
+the layout.
 
 ```sh
 extra=/run/user/$(id -u)/fel159-extra
 nix run --inputs-from . nixpkgs#nixos-anywhere -- \
   --flake .#saradomin-zfs --target-host root@saradomin \
-  --extra-files "$extra" --phases disko,install,reboot
+  --extra-files "$extra" --phases disko,install
 ```
 
 If it stops before the `disko` phase, nothing is erased: power-cycle
 saradomin. If it stops after it, the old system is gone. Run the same command
-again with all phases from step 3.2, or reinstall the ext4 layout with
-`--flake .#saradomin` and restore it from `/mnt/staging`. The installer ISO
-of `docs/installer.md` is the fallback when kexec fails.
+again, from step 3.2 if the installer is gone, or reinstall the ext4 layout with `--flake .#saradomin`
+and restore it from `/mnt/staging`. The installer ISO of `docs/installer.md`
+is the fallback when kexec fails.
+
+If `nixos-install` stops on the pre-switch check (`This configuration mounts
+/ as zfs, but the running / is ...`), run it again on the installer without
+the check. `NIXOS_NO_CHECK=1` set on zaros does not reach it: nixos-anywhere
+1.13.0 exports the variable on the installer, where it is not set.
+
+```sh
+system=$(nix eval --raw .#nixosConfigurations.saradomin-zfs.config.system.build.toplevel)
+ssh root@saradomin \
+  "NIXOS_NO_CHECK=1 nixos-install --no-root-passwd --no-channel-copy --system $system"
+```
+
+Then export `rpool` and read the host ID in its label:
+
+```sh
+ssh root@saradomin 'umount -R /mnt; swapoff -a; zpool export rpool; zpool list;
+  zdb -l /dev/disk/by-partlabel/disk-main-rpool | grep -m 1 -w hostid'
+```
+
+Go on only if `zpool list` prints `no pools available` and `zdb` prints
+`hostid: 3388009276`, which is `0xc9f0eb3c`. If the export fails, read its
+error, fix what holds the pool, and run the block again. Then reboot:
+
+```sh
+ssh root@saradomin reboot
+```
 
 If the first boot stops in the initrd because it cannot import `rpool`, add
 `zfs_force=1` to the kernel command line in the boot menu, once.
@@ -372,7 +485,24 @@ zaros did for Btrfs, activate `saradomin-zfs`.
 make switch HOST=saradomin-zfs DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1
 ```
 
-### 4.2 Bring the cluster back
+### 4.2 Restore the home
+
+The home does not go through `--extra-files`: nixos-anywhere extracts those
+with `tar --no-same-owner`, so every file would belong to root. Copy it back
+from the staging instead. `--ignore-existing` keeps the files that Home
+Manager already linked on the new system:
+
+```sh
+sudo rsync -aHAX --numeric-ids --ignore-existing \
+  /mnt/staging/home/felipe/ /home/felipe/ &&
+  sudo rsync -aHAXn --numeric-ids --ignore-existing --itemize-changes \
+    /mnt/staging/home/felipe/ /home/felipe/
+ls -la /home/felipe/docker/arcane /home/felipe/.zsh_history
+```
+
+Go on only if the check printed nothing and `ls` shows `felipe` as the owner.
+
+### 4.3 Bring the cluster back
 
 k3s starts with the staged CA and token and an empty datastore. A kubeconfig
 from before the reinstall still connects. The gielinor pull request brings the
@@ -401,7 +531,7 @@ the NTFS partitions of an old Windows install on 14 December 2026; check with
 
 ```sh
 : "${disk:?}" &&
-  sudo wipefs --all "$disk"-part* "$disk" &&
+  sudo wipefs --all "$disk"-part[0-9]* "$disk" &&
   sudo zpool create -o ashift=12 \
     -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl -O mountpoint=none \
     tank "$disk" &&
