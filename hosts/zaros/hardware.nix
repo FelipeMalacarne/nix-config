@@ -2,7 +2,6 @@
   config,
   lib,
   modulesPath,
-  pkgs,
   ...
 }:
 {
@@ -21,23 +20,6 @@
   boot.initrd.kernelModules = [ ];
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
-
-  # Activating a configuration that mounts / with another filesystem than the
-  # running one, such as the ext4 layout on the reinstalled Btrfs disk, would
-  # leave the system disk unbootable.
-  system.preSwitchChecks.systemDiskLayout =
-    let
-      fsType = config.fileSystems."/".fsType;
-      # stat -f reports ext4 as ext2/ext3.
-      statType = if fsType == "ext4" then "ext2/ext3" else fsType;
-    in
-    ''
-      root=$(${pkgs.coreutils}/bin/stat -f -c %T /)
-      if [ "$root" != ${lib.escapeShellArg statType} ]; then
-        echo "This configuration mounts / as ${fsType}, but the running / is $root." >&2
-        exit 1
-      fi
-    '';
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
   hardware.cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;

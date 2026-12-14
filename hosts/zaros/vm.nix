@@ -5,7 +5,7 @@ in
 {
   # Boots the layout in QEMU, reachable with ssh -p 2222 felipe@localhost:
   #   TMPDIR=/data/vm \
-  #     nix run .#nixosConfigurations.zaros-btrfs.config.system.build.vmWithDisko
+  #     nix run .#nixosConfigurations.zaros.config.system.build.vmWithDisko
   # The script keeps its disk overlays in TMPDIR, here off the system disk.
   virtualisation.vmVariantWithDisko = {
     virtualisation = {
