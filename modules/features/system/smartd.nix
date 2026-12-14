@@ -1,12 +1,13 @@
 { self, ... }:
 {
   # Watches the SMART health of every disk it finds and runs their self-tests:
-  # a short one every night and a long one on the first of each month.
+  # a short one every night and a long one on the 15th of each month, away from
+  # the monthly ZFS scrub on the first.
   flake.modules.nixos.smartd = {
     services.smartd = {
       enable = true;
       autodetect = true;
-      defaults.autodetected = "-a -o on -s (S/../.././02|L/../01/./03)";
+      defaults.autodetected = "-a -o on -s (S/../.././02|L/../15/./03)";
     };
   };
 
