@@ -56,10 +56,12 @@ in
           which moves the pane back and deletes the worktree; leave with
           `action: "keep"` while work remains. Ask before removing a worktree
           you did not create.
-        - Do the work in this session, in a worktree of your own when it
-          needs one. Start a separate agent session only when the user asks
-          for parallel work or another session, so it runs visibly in that
-          worktree's workspace:
+        - Hand delegated or parallel work to subagents, with
+          `isolation: "worktree"` when they change files. Claude Code deletes
+          such a worktree only when the subagent left it unchanged; once its
+          branch is pushed or abandoned and `git status` there shows nothing
+          to keep, remove it with `git worktree remove <path>`.
+        - Start a separate agent session only when the user asks for one:
           `herdr worktree create --cwd <repo> --branch <branch> --no-focus`,
           then `herdr agent start <name> --kind claude --pane <root_pane> -- "<task>"`
           with the `root_pane` it returns. Herdr runs no setup script, so put
@@ -353,9 +355,10 @@ in
         {
           assertion =
             lib.hasInfix "EnterWorktree" withClaude.programs.claude-code.rules.herdr
+            && lib.hasInfix ''isolation: "worktree"'' withClaude.programs.claude-code.rules.herdr
             && lib.hasInfix "herdr agent start" withClaude.programs.claude-code.rules.herdr
             && lib.hasInfix "herdr worktree create" withOpencode.programs.opencode.context;
-          message = "Herdr must have Claude Code enter worktrees through EnterWorktree and delegate them to Herdr agents, and OpenCode create them through Herdr.";
+          message = "Herdr must have Claude Code enter worktrees through EnterWorktree, delegate to worktree-isolated subagents and start Herdr agents on request, and OpenCode create worktrees through Herdr.";
         }
         {
           assertion =

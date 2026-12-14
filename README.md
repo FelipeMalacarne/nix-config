@@ -117,14 +117,18 @@ outside the repository asks for confirmation each time. A `PostToolUse` hook,
 shipped as a plugin so that hooks other tools add to `settings.json` cannot
 displace it, then moves Claude's pane into a Herdr workspace for the worktree, replacing
 the idle shell Herdr opens there. `ExitWorktree` moves the pane back to the
-main checkout's workspace. Claude works in its own session and starts a
-separate agent only when the user asks for parallel work or another session.
-That agent runs in the root pane of a `herdr worktree create` workspace,
-started with `herdr agent start`, and the session that started it removes the
-worktree, closing the agent, once its branch is pushed or abandoned. A subagent that works on
+main checkout's workspace. Claude hands delegated or parallel work to
+subagents, isolated in their own worktrees when they change files, and removes
+a subagent's worktree once its branch is pushed or abandoned. It starts a
+separate agent session only when the user asks for one: `herdr agent start`
+launches it in the root pane of a `herdr worktree create` workspace, and the
+session that started it removes the worktree, closing the agent, once its
+branch is pushed or abandoned. A subagent that works on
 a path inside another Herdr worktree gets a read-only pane in that worktree's
 workspace, which shows its prompt, tool calls and results live and closes when
-it stops. Subagents never get panes in their parent's workspace.
+it stops. Subagents never get panes in their parent's workspace, and a
+worktree Claude creates for an isolated subagent has no Herdr workspace, so
+that subagent gets no pane.
 
 Zaros also imports Orca. With Claude Code enabled, it publishes a global rule
 for sessions inside Orca (`ORCA_TERMINAL_HANDLE` set): Orca owns worktrees, the
