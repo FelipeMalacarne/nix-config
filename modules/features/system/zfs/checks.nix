@@ -28,6 +28,15 @@
       selected = withZfs [ ];
       withExtraPool = withZfs [ { my.zfs.extraPools = [ "media" ]; } ];
       mediaImport = withExtraPool.systemd.services.zfs-import-media;
+      withSnapshots = withZfs [
+        {
+          my.zfs.dailySnapshots = {
+            "rpool/root" = { };
+            "rpool/k8s".recursive = true;
+          };
+        }
+      ];
+      sanoid = withSnapshots.services.sanoid;
       holds = host: lib.all (check: check.assertion) host.assertions;
       waitsFor = unit: lib.elem unit (mediaImport.requiredBy ++ mediaImport.before);
     in
@@ -75,6 +84,35 @@
               "multi-user.target"
             ];
             message = "Nothing in the boot may wait for an extra pool: its disk may be missing.";
+          }
+          {
+            assertion = !selected.services.sanoid.enable;
+            message = "ZFS must not run sanoid without datasets to snapshot.";
+          }
+          {
+            assertion =
+              sanoid.enable
+              &&
+                lib.attrNames sanoid.datasets == [
+                  "rpool/k8s"
+                  "rpool/root"
+                ]
+              && sanoid.datasets."rpool/k8s".recursive == "zfs"
+              && sanoid.datasets."rpool/root".recursive == false
+              && lib.all (dataset: dataset.useTemplate == [ "daily" ]) (lib.attrValues sanoid.datasets);
+            message = "Sanoid must snapshot each dataset of my.zfs.dailySnapshots, its children atomically when recursive.";
+          }
+          {
+            assertion =
+              sanoid.templates.daily.daily == 7
+              && lib.all (kind: sanoid.templates.daily.${kind} == 0) [
+                "hourly"
+                "monthly"
+                "yearly"
+              ]
+              && sanoid.templates.daily.autosnap
+              && sanoid.templates.daily.autoprune;
+            message = "Sanoid must keep seven daily snapshots and no hourly, monthly or yearly ones.";
           }
           {
             assertion =

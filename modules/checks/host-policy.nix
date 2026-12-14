@@ -1,6 +1,7 @@
 { self, ... }:
 let
   saradomin = self.nixosConfigurations.saradomin.config;
+  saradominZfs = self.nixosConfigurations.saradomin-zfs.config;
   vm = self.nixosConfigurations.saradomin-vm.config;
   zaros = self.nixosConfigurations.zaros.config;
   macbook = self.darwinConfigurations.macbook.config;
@@ -20,6 +21,7 @@ in
       selectedFeatures = import ./config/selected-features.nix { inherit lib; };
       inherit (import ./config/storage.nix { inherit lib; })
         swapsToZramFirst
+        fileSystemOf
         buildsOffSystemDisk
         onDataDisk
         dataMounts
@@ -48,6 +50,10 @@ in
         && !host.services.greetd.enable;
       editor = host: (homeOf host).my.neovim.package.outPath;
       zarosLayouts = [ zaros ];
+      saradominLayouts = [
+        saradomin
+        saradominZfs
+      ];
       stagingRules = lib.unique (
         lib.concatMap (host: lib.filter reachesStaging (tmpfilesRules host)) zarosLayouts
       );
@@ -84,12 +90,13 @@ in
           {
             assertion = lib.all (host: lib.intersectLists workstationOnly (selectedFeatures host) == [ ]) [
               saradomin
+              saradominZfs
               vm
             ];
             message = "Servers must not select gaming, GPU, game-streaming or game-client control features.";
           }
           {
-            assertion = headless saradomin && headless vm;
+            assertion = headless saradomin && headless saradominZfs && headless vm;
             message = "Servers must stay headless.";
           }
         ];
@@ -116,6 +123,51 @@ in
           {
             assertion = lib.hasSuffix ".drv" zaros.system.build.vmWithDisko.drvPath;
             message = "The zaros layout must still evaluate as a vmWithDisko VM.";
+          }
+        ];
+
+        # Evaluation only, as for zaros-vm.
+        saradomin-zfs-vm = mkAssertCheck "saradomin-zfs-vm" [
+          {
+            assertion = lib.hasSuffix ".drv" saradominZfs.system.build.vmWithDisko.drvPath;
+            message = "The saradomin ZFS layout must still evaluate as a vmWithDisko VM.";
+          }
+        ];
+
+        saradomin-storage = mkAssertCheck "saradomin-storage" [
+          {
+            assertion = lib.all (
+              host:
+              lib.attrNames host.disko.devices.disk == [ "main" ]
+              && lib.all (pool: !(host.disko.devices.zpool or { } ? ${pool})) host.my.zfs.extraPools
+            ) saradominLayouts;
+            message = "Saradomin's Disko layouts must declare the system disk alone, never a pool on the HDDs: a reinstall would format them.";
+          }
+          {
+            assertion = lib.all (host: lib.elem "media" host.my.zfs.extraPools) saradominLayouts;
+            message = "Every saradomin layout must import the media pool, outside the boot path.";
+          }
+          {
+            assertion = lib.all (host: host.system.preSwitchChecks ? systemDiskLayout) saradominLayouts;
+            message = "Every saradomin layout must check the system disk's filesystem before it activates.";
+          }
+          {
+            assertion = swapsToZramFirst saradominZfs;
+            message = "Saradomin on ZFS must swap to zram before its disk swap, which has an explicit lower priority, with swappiness above 100.";
+          }
+          {
+            assertion =
+              lib.all (path: saradominZfs.my.zfs.dailySnapshots ? ${(fileSystemOf saradominZfs path).device})
+                [
+                  "/"
+                  "/var/lib"
+                  "/var/lib/rancher/k3s/server"
+                ];
+            message = "Saradomin on ZFS must snapshot daily the datasets of /, /var/lib and the k3s server state.";
+          }
+          {
+            assertion = saradominZfs.my.zfs.dailySnapshots."rpool/k8s".recursive or false;
+            message = "Saradomin on ZFS must snapshot every OpenEBS volume under rpool/k8s daily.";
           }
         ];
 

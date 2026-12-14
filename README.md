@@ -10,6 +10,7 @@ compose reusable profiles and features without duplicating policy.
 |---|---|---|
 | `zaros` | NixOS, x86_64 | Desktop, gaming and development |
 | `saradomin` | NixOS, x86_64 | Headless home server |
+| `saradomin-zfs` | NixOS, x86_64 | Saradomin on the ZFS layout, until the reinstall of [docs/saradomin-zfs.md](docs/saradomin-zfs.md) |
 | `saradomin-vm` | NixOS, x86_64 | Server VM variant |
 | `macbook` | nix-darwin, Apple Silicon | Development laptop |
 
@@ -38,7 +39,7 @@ edit together.
 | `zaros` | `desktop.nix` for monitors and the default session, `power.nix` for Wake-on-LAN and remote suspend, `backups.nix` for Restic paths, `system-disk.nix` for the Disko/Btrfs layout of the system disk, `data-disk.nix` for the Disko/Btrfs layout of the data disk, with the scratch and VM directories, `data-disk-services.nix`, which points services and the Nix build directory at its areas, and `vm.nix`, which boots both layouts in QEMU; [docs/installer.md](docs/installer.md) reinstalls the system disk |
 | `installer` | `settings.nix` for the installer ISO: flakes, Disko, rsync, ZFS and SSH keys (`nix build .#installer-iso`); [docs/installer.md](docs/installer.md) reinstalls a host with it offline |
 | `macbook` | `desktop.nix` for Firefox profiles and the shortcut to the personal profile |
-| `saradomin` | `network.nix` for DNS and cluster access, `storage.nix` for ZFS (host ID, ARC limit, the `media` pool) and the media and download directories, `hardware.nix` for the HDD power setting |
+| `saradomin` | `network.nix` for DNS and cluster access, `storage.nix` for ZFS (host ID, ARC limit, the `media` pool) and the media and download directories, `hardware.nix` for the HDD power setting, `disk.nix` for the installed ext4 layout, `zfs-disk.nix` for the Disko/ZFS layout of the SSD with its daily snapshots, which `saradomin-zfs` uses, and `disk-guard.nix`, which keeps each layout from activating over the other; [docs/saradomin-zfs.md](docs/saradomin-zfs.md) moves saradomin to ZFS |
 
 `modules/flake/configurations.nix` explicitly constructs the NixOS and
 nix-darwin configuration outputs from those hosts.
