@@ -28,8 +28,9 @@ machine's **Edit route settings**.
 
 Devices at home must reach Saradomin directly, not through the tunnel:
 
-- Zaros never leaves home and does not accept routes. `checks.tailnet-routes`
-  enforces this.
+- Zaros never leaves home and refuses routes: the `tailscale` feature sets
+  `--accept-routes=false` on every start unless a host sets
+  `my.tailscale.acceptRoutes`. `checks.tailnet-routes` enforces this.
 - On the phone and the MacBook, the Tailscale app disconnects on the home Wi-Fi
   through VPN On Demand. A device that keeps Tailscale on at home with routes
   accepted sends this traffic through a direct WireGuard connection on the LAN.
@@ -43,14 +44,17 @@ ip route get 10.10.0.10                       # dev enp12s0, not tailscale0
 
 ## Ad blocking
 
-Blocky (`modules/features/services/blocky`) listens on `10.10.0.10:53` and
-accepts queries from the LAN only. It forwards them over DNS-over-HTTPS to
-Cloudflare and Quad9 and blocks the OISD list. The configuration is declarative
-and Blocky keeps no state; to stop blocking a domain, add it to
-`my.blocky.allowedDomains` and switch.
+Blocky (`modules/features/services/blocky`) listens on `10.10.0.10:53`. It
+forwards queries over DNS-over-HTTPS to Cloudflare and Quad9 and blocks the
+OISD list. The configuration is declarative and Blocky keeps no state; to stop
+blocking a domain, add it to `my.blocky.allowedDomains` and switch.
 
-Blocky serves Prometheus metrics on `10.10.0.10:4000/metrics`, reachable only
-from the K3s pod network.
+Port `10.10.0.10:4000` serves the Prometheus metrics at `/metrics` and Blocky's
+REST API, which has no authentication and can pause blocking or flush the cache.
+
+The firewall opens port 53 to the LAN and port 4000 to the K3s pod network.
+`tailscale0` is a trusted interface, so tailnet peers reach both ports, as they
+reach every other port on Saradomin.
 
 ## TP-Link Deco
 

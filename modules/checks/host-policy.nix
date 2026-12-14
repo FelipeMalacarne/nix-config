@@ -106,8 +106,8 @@ in
             message = "Saradomin must advertise only its own LAN address to the tailnet.";
           }
           {
-            assertion = !lib.any (lib.hasPrefix "--accept-routes") zaros.services.tailscale.extraSetFlags;
-            message = "Zaros must not accept tailnet routes.";
+            assertion = builtins.elem "--accept-routes=false" zaros.services.tailscale.extraSetFlags;
+            message = "Zaros must refuse tailnet routes on every start.";
           }
         ];
 
