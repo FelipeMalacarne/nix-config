@@ -26,6 +26,10 @@ LAN stays unreachable from the tailnet.
 Approve the route once in the Tailscale admin console under the Saradomin
 machine's **Edit route settings**.
 
+`tailscaled-set` applies the route and `--accept-routes` when `tailscaled`
+starts. A switch that changes them does not restart `tailscaled`, so run
+`sudo systemctl start tailscaled-set` afterwards.
+
 Devices at home must reach Saradomin directly, not through the tunnel:
 
 - Zaros never leaves home and refuses routes: the `tailscale` feature sets
