@@ -18,5 +18,7 @@
     tailscale
     # system
     internal-ca
+    smartd
+    zfs
   ];
 }
