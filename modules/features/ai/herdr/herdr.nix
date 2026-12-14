@@ -56,8 +56,10 @@ in
           which moves the pane back and deletes the worktree; leave with
           `action: "keep"` while work remains. Ask before removing a worktree
           you did not create.
-        - Hand work that needs its own worktree to a separate agent session,
-          not to a subagent, so it runs visibly in that worktree's workspace:
+        - Do the work in this session, in a worktree of your own when it
+          needs one. Start a separate agent session only when the user asks
+          for parallel work or another session, so it runs visibly in that
+          worktree's workspace:
           `herdr worktree create --cwd <repo> --branch <branch> --no-focus`,
           then `herdr agent start <name> --kind claude --pane <root_pane> -- "<task>"`
           with the `root_pane` it returns. Herdr runs no setup script, so put
