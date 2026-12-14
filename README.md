@@ -21,7 +21,7 @@ To see what a host installs, run `make inventory HOST=zaros`. To see every
 feature and the hosts that import it, run `make catalog`.
 
 Saradomin's DNS architecture and router setup are documented in
-[`docs/adguard-home.md`](docs/adguard-home.md).
+[`docs/dns.md`](docs/dns.md).
 
 ## Architecture
 
@@ -164,7 +164,7 @@ Shared inventory defaults merge per setting. For example, overriding
 settings for GitHub and all unrelated hosts. The same holds for
 `my.infrastructure.machines`, the network facts machines use to reach each other
 (LAN and tailnet addresses, MagicDNS names, the Wake-on-LAN MAC). Hosts derive
-values such as AdGuard listeners and `wake-zaros` from it
+values such as the Blocky listener, the tailnet route and `wake-zaros` from it
 rather than repeating literals. The `openssh` feature authorizes
 `my.infrastructure.ssh.authorizedKeys`, and `internal-ca` trusts the home-lab CA.
 

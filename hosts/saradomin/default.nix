@@ -12,7 +12,7 @@
     # shell
     ssh-credentials
     # services
-    adguard-home
+    blocky
     k3s
     openssh
     tailscale

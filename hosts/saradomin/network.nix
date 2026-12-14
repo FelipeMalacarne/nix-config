@@ -9,32 +9,18 @@ in
   my.k3s.tlsSans = [
     saradomin.tailnetAddress
     hostName
-    "saradomin.tail34cc60.ts.net"
+    saradomin.tailnetName
   ];
 
-  my.adguard-home = {
-    listenAddresses = [
-      saradomin.lanAddress
-      saradomin.tailnetAddress
-    ];
-    webAddress = saradomin.lanAddress;
-    webProxyCidrs = [ k3sPodCidr ];
+  my.blocky = {
+    listenAddress = saradomin.lanAddress;
     lanCidrs = [ lanCidr ];
-    zones = [
-      "saradomin.ftm.dev.br"
-      "saradomin"
-    ];
-    views = [
-      {
-        clientCidr = lanCidr;
-        answer = saradomin.lanAddress;
-      }
-      {
-        clientCidr = "100.64.0.0/10";
-        answer = "100.95.138.31";
-      }
-    ];
+    metricsCidrs = [ k3sPodCidr ];
   };
+
+  # Public DNS answers *.saradomin.ftm.dev.br with the LAN address; this route
+  # carries it to tailnet clients away from home.
+  my.tailscale.advertiseRoutes = [ "${saradomin.lanAddress}/32" ];
 
   # Home Assistant runs on the host network so Wake-on-LAN broadcasts reach the
   # LAN (gielinor: apps/home-assistant). Only Traefik, on the k3s pod network,
