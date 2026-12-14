@@ -34,7 +34,7 @@ in
   imports = [ inputs.disko.nixosModules.disko ];
 
   # The areas of the data disk. Each service points at its area itself
-  # (./storage.nix), so the layout names no service.
+  # (./data-disk-services.nix), so the layout names no service.
   # vmWithDisko boots the first disk by name, so this one sorts after "main".
   disko.devices.disk.storage = {
     # PCIe slot of the 2 TB KINGSTON SNV3S2000G. by-id would publish the serial.
@@ -121,6 +121,7 @@ in
   # filesystem's size and use. Show the system root and one area per disk.
   home-manager.users.${user}.programs.btop.settings.disks_filter = "/ /data/games";
 
+  # A scrub covers the whole filesystem, whichever area it names.
   services.btrfs.autoScrub = {
     enable = true;
     interval = "monthly";

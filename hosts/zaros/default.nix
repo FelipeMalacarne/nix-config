@@ -2,13 +2,14 @@
 {
   imports = with self.modules.nixos; [
     ./hardware.nix
-    ./ext4.nix
+    ./system-disk.nix
     ./settings.nix
     ./desktop.nix
     ./power.nix
     ./backups.nix
     ./data-disk.nix
-    ./storage.nix
+    ./data-disk-services.nix
+    ./vm.nix
     # profiles
     base
     desktop
@@ -45,6 +46,7 @@
     wol
     # system
     flatpak
+    home-snapshots
     internal-ca
     nvidia
     rgb

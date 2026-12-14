@@ -1,5 +1,12 @@
-{ inputs, ... }:
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  fsType = config.fileSystems."/".fsType;
   mountOptions = [
     "compress=zstd:1"
     "noatime"
@@ -75,4 +82,15 @@ in
     interval = "monthly";
     fileSystems = [ "/" ];
   };
+
+  # Activating this layout while the system disk holds another filesystem,
+  # such as the ext4 of the install before step 2 of docs/installer.md, would
+  # leave the system disk unbootable.
+  system.preSwitchChecks.systemDiskLayout = ''
+    root=$(${pkgs.coreutils}/bin/stat -f -c %T /)
+    if [ "$root" != ${lib.escapeShellArg fsType} ]; then
+      echo "This configuration mounts / as ${fsType}, but the running / is $root." >&2
+      exit 1
+    fi
+  '';
 }

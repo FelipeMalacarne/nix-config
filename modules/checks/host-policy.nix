@@ -3,7 +3,6 @@ let
   saradomin = self.nixosConfigurations.saradomin.config;
   vm = self.nixosConfigurations.saradomin-vm.config;
   zaros = self.nixosConfigurations.zaros.config;
-  zarosBtrfs = self.nixosConfigurations.zaros-btrfs.config;
   macbook = self.darwinConfigurations.macbook.config;
   homeOf = host: host.home-manager.users.${host.my.user.name};
 in
@@ -19,6 +18,19 @@ in
     }:
     let
       selectedFeatures = import ./config/selected-features.nix { inherit lib; };
+      inherit (import ./config/storage.nix { inherit lib; })
+        swapsToZramFirst
+        buildsOffSystemDisk
+        onDataDisk
+        dataMounts
+        dockerData
+        requiresDataDisk
+        reappliesTmpfiles
+        noCow
+        tmpfilesRules
+        staging
+        reachesStaging
+        ;
       # Games and GPU workloads run on zaros only, including the agent that
       # starts and drives the Microbot game client.
       workstationOnly = [
@@ -35,159 +47,7 @@ in
         && !host.services.displayManager.sddm.enable
         && !host.services.greetd.enable;
       editor = host: (homeOf host).my.neovim.package.outPath;
-      # The installed layout of zaros, and the one after step 2 of
-      # docs/installer.md. Both have the data disk on Btrfs.
-      zarosLayouts = [
-        zaros
-        zarosBtrfs
-      ];
-      # Disk swap must state its lower priority rather than leave it to the
-      # kernel.
-      swapsToZramFirst =
-        host:
-        host.zramSwap.enable
-        && lib.all (swap: swap.priority != null && swap.priority < host.zramSwap.priority) host.swapDevices
-        && host.boot.kernel.sysctl."vm.swappiness" > 100;
-      # The filesystem that holds a path: its longest mount point prefix.
-      fileSystemOf =
-        host: path:
-        let
-          holds = mount: mount == "/" || path == mount || lib.hasPrefix "${mount}/" path;
-          mounts = lib.filter holds (lib.attrNames host.fileSystems);
-        in
-        host.fileSystems.${lib.last (lib.sort (a: b: lib.stringLength a < lib.stringLength b) mounts)};
-      buildsOffSystemDisk =
-        host:
-        let
-          # Nix builds in /nix/var/nix/builds without the setting.
-          buildDir = host.nix.settings.build-dir or "/nix/var/nix/builds";
-          fileSystem = fileSystemOf host buildDir;
-        in
-        fileSystem.device != host.fileSystems."/".device
-        && lib.elem buildDir (waitsForMount host "nix-daemon");
-      waitsForMount =
-        host: service:
-        let
-          unit = host.systemd.services.${service}.unitConfig;
-        in
-        unit.WantsMountsFor or [ ] ++ unit.RequiresMountsFor or [ ];
-      dataPartition = host: host.disko.devices.disk.storage.content.partitions.data.device;
-      onDataDisk = host: path: (fileSystemOf host path).device == dataPartition host;
-      # The mounts of the data disk, binds of its directories included.
-      dataMounts =
-        host:
-        lib.filter (
-          fs: fs.device == dataPartition host || lib.elem "bind" fs.options && onDataDisk host fs.device
-        ) (lib.attrValues host.fileSystems);
-      dockerData = host: host.virtualisation.docker.daemon.settings.data-root;
-      # A service with its data on the data disk starts only once that is
-      # mounted, and so does its socket: clients of a socket whose service
-      # cannot start hang.
-      requiresDataDisk =
-        host: service: path:
-        let
-          requires = unit: lib.elem path (unit.unitConfig.RequiresMountsFor or [ ]);
-        in
-        onDataDisk host path
-        && requires host.systemd.services.${service}
-        && (host.systemd.sockets ? ${service} -> requires host.systemd.sockets.${service});
-      # tmpfiles runs before the data disk's mounts, so whoever needs a rule on
-      # the data disk applies its rules file again once the mount is there.
-      # It runs them itself before it starts, or requires a unit that does.
-      reappliesTmpfiles =
-        host: service: name:
-        let
-          services = host.systemd.services;
-          runs =
-            unit:
-            lib.any (lib.hasSuffix "systemd-tmpfiles --create /etc/tmpfiles.d/${name}.conf") (
-              lib.toList (unit.serviceConfig.ExecStartPre or [ ])
-              ++ lib.toList (unit.serviceConfig.ExecStart or [ ])
-            );
-          required = map (lib.removeSuffix ".service") (services.${service}.requires or [ ]);
-        in
-        runs services.${service} || lib.any (unit: services ? ${unit} && runs services.${unit}) required;
-      noCow =
-        host: path:
-        lib.any (rules: (rules.${path}.h.argument or "") == "+C") (
-          lib.attrValues host.systemd.tmpfiles.settings
-        );
-      # Every tmpfiles rule of a host as { type, path, age }.
-      tmpfilesRules =
-        host:
-        lib.concatLists (
-          lib.mapAttrsToList (
-            _: paths:
-            lib.concatLists (
-              lib.mapAttrsToList (
-                path: types:
-                lib.mapAttrsToList (type: rule: {
-                  inherit path type;
-                  inherit (rule) age;
-                }) types
-              ) paths
-            )
-          ) host.systemd.tmpfiles.settings
-        )
-        ++ map (
-          line:
-          let
-            fields = lib.filter (field: lib.isString field && field != "") (builtins.split "[[:space:]]+" line);
-          in
-          {
-            type = lib.elemAt fields 0;
-            path = lib.elemAt fields 1;
-            age = if lib.length fields > 5 then lib.elemAt fields 5 else "-";
-          }
-        ) host.systemd.tmpfiles.rules;
-      # The reinstall staging of docs/installer.md. No rule may create, write
-      # or clean anything in it, and a rule on a directory above it may only
-      # create that directory or change the directory alone.
-      staging = "/data/scratch/migration";
-      components = path: lib.filter (part: part != "") (lib.splitString "/" path);
-      # Compares one path component the way a tmpfiles glob matches it.
-      matches =
-        pattern: name:
-        builtins.match (lib.replaceStrings [ "\\*" "\\?" ] [ "[^/]*" "[^/]" ] (
-          lib.escapeRegex pattern
-        )) name != null;
-      reachesStaging =
-        rule:
-        let
-          ruleParts = components rule.path;
-          stagingParts = components staging;
-          shared = lib.min (lib.length ruleParts) (lib.length stagingParts);
-          overlaps = lib.all (i: matches (lib.elemAt ruleParts i) (lib.elemAt stagingParts i)) (
-            lib.range 0 (shared - 1)
-          );
-          inside = lib.length ruleParts >= lib.length stagingParts;
-          # Modifiers such as ! and - change only when a rule runs.
-          type = lib.replaceStrings [ "!" "-" "=" "~" "^" "$" ] [ "" "" "" "" "" "" ] rule.type;
-          exclusion = lib.elem type [
-            "x"
-            "X"
-          ];
-          # Without + or an age, these leave an existing directory's contents alone.
-          leavesContents =
-            lib.elem type [
-              "d"
-              "v"
-              "q"
-              "Q"
-              "a"
-              "a+"
-              "z"
-              "h"
-              "t"
-              "L"
-              "C"
-            ]
-            && lib.elem rule.age [
-              "-"
-              ""
-            ];
-        in
-        overlaps && !exclusion && (inside || !leavesContents);
+      zarosLayouts = [ zaros ];
       stagingRules = lib.unique (
         lib.concatMap (host: lib.filter reachesStaging (tmpfilesRules host)) zarosLayouts
       );
@@ -235,14 +95,14 @@ in
         ];
 
         # Evaluation only: building the VM would build the layout's disk image.
-        zaros-btrfs-vm = mkAssertCheck "zaros-btrfs-vm" [
+        zaros-vm = mkAssertCheck "zaros-vm" [
           {
-            assertion = lib.hasSuffix ".drv" zarosBtrfs.system.build.vmWithDisko.drvPath;
-            message = "The zaros-btrfs layout must still evaluate as a vmWithDisko VM.";
+            assertion = lib.hasSuffix ".drv" zaros.system.build.vmWithDisko.drvPath;
+            message = "The zaros layout must still evaluate as a vmWithDisko VM.";
           }
         ];
 
-        zaros-disks = mkAssertCheck "zaros-disks" [
+        zaros-storage = mkAssertCheck "zaros-storage" [
           {
             assertion = lib.all swapsToZramFirst zarosLayouts;
             message = "Zaros must swap to zram before its disk swap, which has an explicit lower priority, with swappiness above 100.";
@@ -261,9 +121,6 @@ in
               lib.concatMapStringsSep ", " (rule: "${rule.type} ${rule.path}") stagingRules
             }.";
           }
-        ];
-
-        zaros-data-disk = mkAssertCheck "zaros-data-disk" [
           {
             assertion = lib.all (host: !host.disko.devices.disk.storage.destroy) zarosLayouts;
             message = "The Disko script must never destroy the data disk: the reinstall of the system disk runs it, and the staging lives there.";
@@ -322,6 +179,10 @@ in
           {
             assertion = lib.all (host: host.system.preSwitchChecks ? dataDiskLayout) zarosLayouts;
             message = "Every zaros layout must check the data disk's filesystem before it activates.";
+          }
+          {
+            assertion = lib.all (host: host.system.preSwitchChecks ? systemDiskLayout) zarosLayouts;
+            message = "Every zaros layout must check the system disk's filesystem before it activates.";
           }
         ];
       };

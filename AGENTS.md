@@ -9,17 +9,15 @@ describe how the features behave.
 - `zaros` — main NixOS workstation: Ryzen 7 7800X3D, RTX 4070 SUPER (NVENC),
   1 TB + 2 TB NVMe. Hyprland/UWSM and Umbriel sessions with the Noctalia shell
   and Noctalia Greeter, gaming, NVIDIA, development and AI integrations. i3 and
-  Caelestia stay importable, but zaros does not import them. The 2 TB data
-  disk is on its Disko/Btrfs layout. zaros refuses to activate while that disk
-  is present but not Btrfs, and boots without it.
+  Caelestia stay importable, but zaros does not import them. Both disks are on
+  Disko/Btrfs layouts: the system disk in `system-disk.nix`, the 2 TB data
+  disk in `data-disk.nix`. zaros refuses to activate unless the running `/`
+  is Btrfs and the data disk, when present, is Btrfs. It boots without the
+  data disk.
 - `saradomin` — headless NixOS home server: Intel N95, 16 GB RAM, 512 GB NVMe.
   k3s, Disko, AdGuard Home, SSH and Tailscale.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
 - `macbook` — Apple Silicon nix-darwin laptop with yabai, skhd and SketchyBar.
-- `zaros-btrfs` — zaros with the system disk on its Disko/Btrfs layout too,
-  step 2 of `docs/installer.md` (FEL-93). `zaros` keeps the installed ext4
-  system disk until that step runs; each system-disk layout refuses to
-  activate on the other's root filesystem.
 - `installer` — the installer and rescue ISO, `nix build .#installer-iso`.
 
 Games and GPU-accelerated workloads run on zaros only. That includes Sunshine,
