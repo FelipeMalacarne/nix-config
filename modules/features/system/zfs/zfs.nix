@@ -40,6 +40,27 @@
             ZFS or its consumers mount its datasets, never fileSystems.
           '';
         };
+
+        dailySnapshots = lib.mkOption {
+          type = lib.types.attrsOf (
+            lib.types.submodule {
+              options.recursive = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "Whether to snapshot the dataset's children too, atomically.";
+              };
+            }
+          );
+          default = { };
+          example = {
+            "rpool/root" = { };
+            "rpool/k8s".recursive = true;
+          };
+          description = ''
+            Datasets that sanoid snapshots once a day. It keeps the last
+            seven daily snapshots and no other kind.
+          '';
+        };
       };
 
       config = {
@@ -60,6 +81,23 @@
         services.zfs = {
           autoScrub.enable = true;
           trim.enable = true;
+        };
+
+        services.sanoid = lib.mkIf (cfg.dailySnapshots != { }) {
+          enable = true;
+          # Sanoid's own defaults also keep 48 hourly and 6 monthly snapshots.
+          templates.daily = {
+            hourly = 0;
+            daily = 7;
+            monthly = 0;
+            yearly = 0;
+            autosnap = true;
+            autoprune = true;
+          };
+          datasets = lib.mapAttrs (_: dataset: {
+            useTemplate = [ "daily" ];
+            recursive = if dataset.recursive then "zfs" else false;
+          }) cfg.dailySnapshots;
         };
 
         # Upstream makes zfs-import.target require each pool's import and

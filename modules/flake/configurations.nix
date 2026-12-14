@@ -11,6 +11,11 @@
       specialArgs = { inherit inputs self; };
       modules = [ ../../hosts/saradomin ];
     };
+    "saradomin-zfs" = inputs.nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      specialArgs = { inherit inputs self; };
+      modules = [ ../../hosts/saradomin-zfs ];
+    };
     "saradomin-vm" = inputs.nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       specialArgs = { inherit inputs self; };

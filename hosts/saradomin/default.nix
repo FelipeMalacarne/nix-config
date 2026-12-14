@@ -2,6 +2,7 @@
 {
   imports = with self.modules.nixos; [
     ./disk.nix
+    ./disk-guard.nix
     ./hardware.nix
     ./settings.nix
     ./network.nix
