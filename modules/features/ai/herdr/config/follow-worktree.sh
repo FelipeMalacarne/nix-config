@@ -36,5 +36,7 @@ if [ -n "$placeholder" ] && ! herdr pane process-info --pane "$placeholder" |
   placeholder=
 fi
 
-herdr pane move "$pane_id" --tab "$(jq -r .active_tab_id <<<"$workspace")" --split right "$focus" >/dev/null
+# The pane arrives as its own tab: splitting into the active tab would pair it
+# with an unrelated pane, and the tab it left closed if it was its last pane.
+herdr pane move "$pane_id" --new-tab --workspace "$workspace_id" "$focus" >/dev/null
 [ -z "$placeholder" ] || herdr pane close "$placeholder" >/dev/null

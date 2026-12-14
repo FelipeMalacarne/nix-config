@@ -277,6 +277,26 @@ in
       ];
       hooksDir = "${withClaude.programs.claude-code.configDir}/hooks";
       hookPath = "${hooksDir}/herdr-agent-state.sh";
+      # Answers the worktree hook's queries as a Herdr server would after it
+      # opened a workspace for the worktree, and logs every command.
+      fakeHerdr = pkgs.writeShellScriptBin "herdr" ''
+        echo "$*" >> "$HERDR_LOG"
+        case "$1 $2" in
+          "pane current") echo '{"result":{"pane":{"pane_id":"w1:p1","workspace_id":"w1","focused":true}}}' ;;
+          "workspace list") printf '{"result":{"workspaces":[{"workspace_id":"w2","worktree":{"checkout_path":"%s"}}]}}' "$HERDR_CHECKOUT" ;;
+          "pane list") echo '{"result":{"panes":[{"pane_id":"w2:p1","agent":null}]}}' ;;
+          "pane process-info") echo '{"result":{"process_info":{"foreground_process_group_id":7,"shell_pid":7}}}' ;;
+        esac
+      '';
+      followWithFakeHerdr = pkgs.writeShellApplication {
+        name = "herdr-follow-worktree";
+        runtimeInputs = [
+          fakeHerdr
+          pkgs.git
+          pkgs.jq
+        ];
+        text = builtins.readFile ./config/follow-worktree.sh;
+      };
       settings = (pkgs.formats.toml { }).generate "herdr-config.toml" alone.programs.herdr.settings;
       jq = lib.getExe pkgs.jq;
       declaredKeys = pkgs.writeText "herdr-keys.json" (
@@ -372,7 +392,8 @@ in
 
       # Herdr's own parsers accept the generated config and the managed hook,
       # the installed guard denies only `git worktree add` inside Herdr, and
-      # the worktree hook leaves panes outside Herdr and subagents alone.
+      # the worktree hook leaves panes outside Herdr and subagents alone and
+      # moves the session's pane into the worktree's workspace as its own tab.
       checks.herdr-integration = pkgs.runCommand "herdr-integration" { } ''
         export HOME=$TMPDIR/home
         mkdir -p $HOME
@@ -412,6 +433,15 @@ in
         follow() { HERDR_ENV=$1 $follow <<<"$2"; }
         follow "" '{"cwd":"/nonexistent"}'
         follow 1 '{"cwd":"/nonexistent","agent_id":"a"}'
+
+        # Inside Herdr the pane moves into the worktree's workspace as its own
+        # tab, and the idle shell Herdr opened there closes.
+        ${lib.getExe pkgs.git} init -q repo
+        checkout=$(cd repo && pwd -P)
+        HERDR_ENV=1 HERDR_LOG=$PWD/herdr.log HERDR_CHECKOUT=$checkout \
+          ${lib.getExe followWithFakeHerdr} <<<"{\"cwd\":\"$checkout\"}"
+        grep -qx 'pane move w1:p1 --new-tab --workspace w2 --focus' herdr.log
+        grep -qx 'pane close w2:p1' herdr.log
 
         # Subagent panes stay closed outside Herdr, and the viewer renders the
         # prompt, tool calls and results of a subagent transcript.
