@@ -94,6 +94,23 @@ in
           }
         ];
 
+        # Public DNS answers the home-lab names with saradomin's LAN address.
+        # Saradomin offers only that address to the tailnet, and zaros, which
+        # never leaves home, reaches it over the LAN rather than the tunnel.
+        tailnet-routes = mkAssertCheck "tailnet-routes" [
+          {
+            assertion =
+              saradomin.my.tailscale.advertiseRoutes == [
+                "${saradomin.my.infrastructure.machines.saradomin.lanAddress}/32"
+              ];
+            message = "Saradomin must advertise only its own LAN address to the tailnet.";
+          }
+          {
+            assertion = builtins.elem "--accept-routes=false" zaros.services.tailscale.extraSetFlags;
+            message = "Zaros must refuse tailnet routes on every start.";
+          }
+        ];
+
         # Evaluation only: building the VM would build the layout's disk image.
         zaros-vm = mkAssertCheck "zaros-vm" [
           {

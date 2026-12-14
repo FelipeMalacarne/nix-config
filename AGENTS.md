@@ -15,7 +15,7 @@ describe how the features behave.
   is Btrfs and the data disk, when present, is Btrfs. It boots without the
   data disk.
 - `saradomin` — headless NixOS home server: Intel N95, 16 GB RAM, 512 GB NVMe.
-  k3s, Disko, AdGuard Home, SSH and Tailscale.
+  k3s, Disko, Blocky, SSH and Tailscale.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
 - `macbook` — Apple Silicon nix-darwin laptop with yabai, skhd and SketchyBar.
 - `installer` — the installer and rescue ISO, `nix build .#installer-iso`.
