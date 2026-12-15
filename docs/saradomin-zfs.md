@@ -76,6 +76,14 @@ no SMART. Disko's VM forces the import of every pool, unlike saradomin.
 `nixos-anywhere --vm-test` cannot rehearse this layout: its test disks have a
 fixed size of 4 GiB, too small for the swap and the reservation.
 
+Phase 3 was rehearsed end to end on 15 December 2026, in a QEMU VM started
+from the `saradomin` output with fake host state. An AHCI controller at PCI
+address `00:17.0` with the disk on its second port gives the disk the by-path
+name `pci-0000:00:17.0-ata-2.0`. In that VM, `zpool status` counts one or two
+read errors at every boot: smartd sends a SMART command that QEMU's AHCI
+rejects, and QEMU aborts the queued reads with it. ZFS reads them again, and
+the errors come from QEMU, not from the layout.
+
 ## Phase 1: ZFS on the running system
 
 ### 1.0 Boot the newest generation without ZFS
@@ -261,14 +269,21 @@ sudo zfs create -o mountpoint=/mnt/staging media/staging
   `/var/lib/rancher/k3s/storage`. The gielinor pull request defines how to
   stop the apps that write to them; copy them only once nothing does.
 
-Copy the host state. `/var/lib/rancher/k3s/server/tls` holds the cluster CA,
-and `/var/lib/rancher/k3s/server/token` the cluster token. With both, the new
-k3s server keeps its CA, and existing kubeconfigs stay valid.
+Copy the host state. In `/var/lib/rancher/k3s/server`, `tls` holds the
+cluster CA, `cred` the server and agent passwords in `passwd` and the
+kubeconfigs of the k3s components, and `token` the cluster token, which k3s
+writes from the CA and `cred/passwd`. With the three, the new k3s server
+keeps its CA and its token, and existing kubeconfigs stay valid. Without
+`cred`, k3s generates a new token, and its first start fails: it writes those
+kubeconfigs only when it generates their certificates, which `tls` already
+holds. Every later start then fails with `bootstrap data already found and
+encrypted with different token`.
 
 ```sh
 sudo rsync -aHAX --relative /var/lib/sops-age /etc/ssh/ssh_host_* /etc/machine-id \
   /var/lib/nixos /var/lib/tailscale \
-  /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/token \
+  /var/lib/rancher/k3s/server/tls /var/lib/rancher/k3s/server/cred \
+  /var/lib/rancher/k3s/server/token \
   /mnt/staging/host/
 ```
 
@@ -300,7 +315,8 @@ every file:
 host=/mnt/staging/host
 sudo ls -l "$host/var/lib/sops-age/keys.txt" "$host"/etc/ssh/ssh_host_* "$host/etc/machine-id" \
   "$host/var/lib/nixos/uid-map" "$host/var/lib/nixos/gid-map" \
-  "$host/var/lib/rancher/k3s/server/token" "$host/var/lib/rancher/k3s/server/tls/server-ca.crt"
+  "$host/var/lib/rancher/k3s/server/token" "$host/var/lib/rancher/k3s/server/tls/server-ca.crt" \
+  "$host/var/lib/rancher/k3s/server/cred/passwd"
 sudo ls -d "$host/var/lib/tailscale" /mnt/staging/home/felipe/docker/arcane
 sudo ls -l /mnt/staging/home/felipe/.zsh_history
 ```
@@ -430,8 +446,18 @@ ssh root@saradomin 'umount -R /mnt; swapoff -a; zpool export rpool; zpool list;
 ```
 
 Go on only if `zpool list` prints `no pools available` and `zdb` prints
-`hostid: 3388009276`, which is `0xc9f0eb3c`. If the export fails, read its
-error, fix what holds the pool, and run the block again. Then reboot:
+`hostid: 3388009276`, which is `0xc9f0eb3c`. A failed export does not change
+the exit code of the block, and `zdb` still prints the host ID, so only
+`zpool list` shows it. If the export fails, read its error, fix what holds
+the pool, and run the block again. The installer has neither `fuser` nor
+`lsof`; this lists the processes whose working directory or open files are
+under `/mnt`:
+
+```sh
+ssh root@saradomin 'ls -l /proc/[0-9]*/cwd /proc/[0-9]*/fd/* 2>/dev/null | grep -F " /mnt"'
+```
+
+Then reboot:
 
 ```sh
 ssh root@saradomin reboot
@@ -460,7 +486,8 @@ systemctl --failed
 swapon --show
 host=/mnt/staging/host
 for f in "$host/var/lib/sops-age/keys.txt" "$host"/etc/ssh/ssh_host_* "$host/etc/machine-id" \
-  "$host/var/lib/rancher/k3s/server/token" "$host/var/lib/rancher/k3s/server/tls/server-ca.crt"; do
+  "$host/var/lib/rancher/k3s/server/token" "$host/var/lib/rancher/k3s/server/tls/server-ca.crt" \
+  "$host/var/lib/rancher/k3s/server/cred/passwd"; do
   sudo cmp "$f" "/${f#"$host/"}"
 done
 sudo ls /run/secrets
@@ -504,11 +531,11 @@ Go on only if the check printed nothing and `ls` shows `felipe` as the owner.
 
 ### 4.3 Bring the cluster back
 
-k3s starts with the staged CA and token and an empty datastore. A kubeconfig
-from before the reinstall still connects. The gielinor pull request brings the
-apps back: OpenEBS and its classes first, then each app with its volumes from
-`/mnt/staging/pvcs` in the new classes, one app at a time, and the CNPG
-cluster restored from `/mnt/staging/postgres`.
+k3s starts with the staged CA, passwords and token and an empty datastore. A
+kubeconfig from before the reinstall still connects. The gielinor pull request
+brings the apps back: OpenEBS and its classes first, then each app with its
+volumes from `/mnt/staging/pvcs` in the new classes, one app at a time, and
+the CNPG cluster restored from `/mnt/staging/postgres`.
 
 ## Phase 5: the replica pool and cleanup
 
