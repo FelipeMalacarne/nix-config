@@ -29,7 +29,7 @@ reinstall runs the Disko script, which then never formats the HDDs.
 | `rpool/log` | `/var/log` | |
 | `rpool/rancher/server` | `/var/lib/rancher/k3s/server` | The k3s datastore and CA, daily snapshots |
 | `rpool/rancher/agent` | `/var/lib/rancher/k3s/agent` | Container images |
-| `rpool/k8s` | none | `quota=200G`, parent of the OpenEBS volumes, recursive daily snapshots |
+| `rpool/k8s` | none | `quota=300G`, snapshots included; parent of the OpenEBS volumes, recursive daily snapshots |
 | `rpool/reserved` | none | `refreservation=30G`; nothing writes to it |
 
 The mounted datasets use `mountpoint=legacy`, so NixOS mounts them through
