@@ -38,6 +38,7 @@ let
   # Facts other machines refer to; each host still owns its own configuration.
   machineDefaults = {
     zaros = {
+      lanAddress = "10.10.0.20";
       tailnetName = "zaros.osiris-fish.ts.net";
       macAddress = "04:7c:16:db:d9:e1";
     };

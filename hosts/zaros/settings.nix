@@ -5,12 +5,9 @@
 }:
 let
   user = config.my.user.name;
-  inherit (config.my.infrastructure) machines;
 in
 {
   home-manager.users.${user} = {
-    my.infrastructure.ssh.hosts.saradomin.HostName = machines.saradomin.lanAddress;
-
     programs.artcraft = {
       apps.filmcraft.enable = true;
       mcp.enable = true;
