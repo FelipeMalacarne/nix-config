@@ -19,6 +19,7 @@
     tailscale
     # system
     internal-ca
+    lan-hosts
     smartd
     zfs
   ];
