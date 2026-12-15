@@ -49,6 +49,7 @@
     flatpak
     home-snapshots
     internal-ca
+    lan-hosts
     nvidia
     rgb
     virtualization
