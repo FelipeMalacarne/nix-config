@@ -82,13 +82,14 @@ in
         };
         "rancher/server" = mounted "/var/lib/rancher/k3s/server";
         "rancher/agent" = mounted "/var/lib/rancher/k3s/agent";
-        # Parent of the OpenEBS ZFS LocalPV volumes of the ssd and ssd-db
-        # classes, which may take at most 200 GiB together.
+        # Parent of every OpenEBS ZFS LocalPV volume on the SSD. The quota
+        # counts the volumes and their daily snapshots; it reserves nothing,
+        # and `zfs set quota` raises it online.
         k8s = {
           type = "zfs_fs";
           options = {
             mountpoint = "none";
-            quota = "200G";
+            quota = "300G";
           };
         };
         # Space that no dataset may take, so a full pool still has room for
