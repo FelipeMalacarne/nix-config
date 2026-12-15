@@ -169,6 +169,12 @@ in
             assertion = saradominZfs.my.zfs.dailySnapshots."rpool/k8s".recursive or false;
             message = "Saradomin on ZFS must snapshot every OpenEBS volume under rpool/k8s daily.";
           }
+          {
+            assertion =
+              saradominZfs.disko.devices.zpool.rpool.datasets ? "k8s-nosnap"
+              && !(saradominZfs.my.zfs.dailySnapshots ? "rpool/k8s-nosnap");
+            message = "Saradomin on ZFS must keep rpool/k8s-nosnap, the parent of metrics and logs, out of the snapshots.";
+          }
         ];
 
         zaros-storage = mkAssertCheck "zaros-storage" [

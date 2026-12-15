@@ -82,13 +82,24 @@ in
         };
         "rancher/server" = mounted "/var/lib/rancher/k3s/server";
         "rancher/agent" = mounted "/var/lib/rancher/k3s/agent";
-        # Parent of the OpenEBS ZFS LocalPV volumes of the ssd and ssd-db
-        # classes, which may take at most 200 GiB together.
+        # Parent of the OpenEBS ZFS LocalPV volumes of the ssd, ssd-db and
+        # ssd-shared classes, which may take at most 200 GiB together,
+        # snapshots included.
         k8s = {
           type = "zfs_fs";
           options = {
             mountpoint = "none";
             quota = "200G";
+          };
+        };
+        # Parent of the ssd-nosnap volumes: metrics and logs, which nobody
+        # restores. They stay out of the snapshots and the tank replica,
+        # where their rewrites would only take space.
+        k8s-nosnap = {
+          type = "zfs_fs";
+          options = {
+            mountpoint = "none";
+            quota = "80G";
           };
         };
         # Space that no dataset may take, so a full pool still has room for
