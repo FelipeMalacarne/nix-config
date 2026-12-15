@@ -237,8 +237,10 @@ keep the hard links between `/data/downloads` and `/data/media`, so it
 copies `/data` in one pass, with hard links, while nothing writes to it.
 
 Once every media app mounts `media-library` and the library is checked,
-a nix-config pull request removes the `/data` directories of
-`hosts/saradomin/storage.nix`.
+the `/data` directories leave `hosts/saradomin/storage.nix`. Done on
+15 December 2026: the copy moved 260 GB with every hard link, and the media
+apps, the file browser and Aerofoil run on the volume. The old `/data` stays
+on the SSD as a fallback until phase 3 erases it.
 
 ## Phase 2: stage on the media pool
 

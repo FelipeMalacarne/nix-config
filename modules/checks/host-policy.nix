@@ -169,6 +169,13 @@ in
             assertion = saradominZfs.my.zfs.dailySnapshots."rpool/k8s".recursive or false;
             message = "Saradomin on ZFS must snapshot every OpenEBS volume under rpool/k8s daily.";
           }
+          {
+            # Volumes live in the OpenEBS ZFS classes once the SSD is on ZFS.
+            assertion =
+              lib.hasInfix "--disable=local-storage" saradominZfs.services.k3s.extraFlags
+              && !lib.hasInfix "--disable=local-storage" saradomin.services.k3s.extraFlags;
+            message = "Only saradomin on ZFS may disable the k3s local-path provisioner.";
+          }
         ];
 
         zaros-storage = mkAssertCheck "zaros-storage" [
