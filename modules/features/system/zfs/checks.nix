@@ -26,6 +26,8 @@
           ++ modules
         );
       selected = withZfs [ ];
+      exporter = selected.services.prometheus.exporters.zfs;
+      withExporterInterface = withZfs [ { my.zfs.exporter.interfaces = [ "cni0" ]; } ];
       withExtraPool = withZfs [ { my.zfs.extraPools = [ "media" ]; } ];
       mediaImport = withExtraPool.systemd.services.zfs-import-media;
       withSnapshots = withZfs [
@@ -108,6 +110,25 @@
               "multi-user.target"
             ];
             message = "Nothing in the boot may wait for an extra pool: its disk may be missing.";
+          }
+          {
+            assertion =
+              exporter.enable
+              && lib.all (flag: lib.elem flag exporter.extraFlags) [
+                "--collector.dataset-snapshot"
+                "--properties.dataset-snapshot=creation"
+                "--no-collector.dataset-volume"
+              ]
+              && lib.any (lib.hasInfix "refquota") exporter.extraFlags;
+            message = "The ZFS exporter must run with the snapshot collector exporting only the creation time, and with refquota among the dataset properties.";
+          }
+          {
+            assertion =
+              selected.networking.firewall.interfaces == { }
+              && !exporter.openFirewall
+              && withExporterInterface.networking.firewall.interfaces.cni0.allowedTCPPorts == [ exporter.port ]
+              && lib.attrNames withExporterInterface.networking.firewall.interfaces == [ "cni0" ];
+            message = "The ZFS exporter port must open only on the interfaces of my.zfs.exporter.interfaces, never on all of them.";
           }
           {
             assertion = !selected.services.sanoid.enable;

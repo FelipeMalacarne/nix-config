@@ -22,6 +22,11 @@ in
   # carries it to tailnet clients away from home.
   my.tailscale.advertiseRoutes = [ "${saradomin.lanAddress}/32" ];
 
+  # Prometheus runs in a pod. Its scrapes reach the host through cni0, the
+  # bridge of the pods' network, so neither the LAN nor the tailnet sees the
+  # ZFS exporter.
+  my.zfs.exporter.interfaces = [ "cni0" ];
+
   # Home Assistant runs on the host network so Wake-on-LAN broadcasts reach the
   # LAN (gielinor: apps/home-assistant). Only Traefik, on the k3s pod network,
   # may reach its port.
