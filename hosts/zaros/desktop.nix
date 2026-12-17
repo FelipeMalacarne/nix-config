@@ -76,6 +76,10 @@
           key = "d";
           modifiers = [ "shift" ];
         };
+        obs-chapter = {
+          desktopId = "obs-chapter.desktop";
+          key = "F9";
+        };
       };
     };
 }
