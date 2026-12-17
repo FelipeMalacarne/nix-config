@@ -34,6 +34,7 @@ runs the Disko script, which then never formats the HDD.
 The mounted datasets use `mountpoint=legacy`, so NixOS mounts them through
 `fileSystems` and orders `/var/lib` before `/var/lib/rancher/k3s/...`.
 Sanoid takes a snapshot of the datasets above once a day and keeps seven.
+Syncoid copies them to `media/replicas` every day; see phase 5.
 
 The `zfs` feature (`modules/features/system/zfs/`) sets the rest:
 
@@ -544,15 +545,164 @@ the CNPG cluster restored from `/mnt/staging/postgres`.
 
 ## Phase 5: replicas and cleanup
 
-### 5.1 Choose the replica target
+### 5.1 The replica on the media pool
 
 The 320 GB HDD, meant for a `tank` replica pool, was removed from saradomin
-on 16 December 2026. The replica target is still to be decided; a dataset on
-the `media` pool is the leading option. Once it is chosen, a nix-config pull
-request adds the syncoid replication of the snapshotted datasets to it. Once
-the first replica exists, restore one volume from a snapshot as a test.
+on 16 December 2026. Felipe chose a dataset on the `media` pool instead:
+`media/replicas`. It protects against the loss of the SSD. CNPG also archives
+Postgres to R2, but the app configs, such as those of Home Assistant, n8n,
+the *arr apps and Grafana, live only on the SSD.
 
-### 5.2 Delete the staging
+`my.zfs.replica.target` in `hosts/saradomin/zfs-disk.nix` sets the target.
+The `zfs` feature then replicates every dataset that sanoid snapshots, with
+syncoid:
+
+| Dataset | Replica | Unit |
+| --- | --- | --- |
+| `rpool/k8s` and every volume under it | `media/replicas/rpool-k8s` | `syncoid-rpool-k8s.service` |
+| `rpool/rancher/server` | `media/replicas/rpool-rancher-server` | `syncoid-rpool-rancher-server.service` |
+| `rpool/root` | `media/replicas/rpool-root` | `syncoid-rpool-root.service` |
+| `rpool/var` | `media/replicas/rpool-var` | `syncoid-rpool-var.service` |
+
+- Sanoid runs in UTC and takes the daily snapshots at 00:00 UTC. The syncoid
+  units run at 00:30 UTC, 21:30 in São Paulo, one at a time. A run missed
+  while saradomin was off starts at the next boot, after sanoid and the
+  import of `media`.
+- Syncoid sends only sanoid's `autosnap_` snapshots. It takes no snapshot of
+  its own, and it has no permission to take or destroy one on `rpool`.
+- `rpool/k8s` is replicated recursively, so a new volume follows from its
+  first daily snapshot on.
+- The replicas never mount. Syncoid sends no properties, so each replica
+  inherits `mountpoint=none` from `media/replicas`, never the `legacy` mount
+  point of its source, and it receives them with `-u`. A run stops before it
+  sends anything if `media/replicas` has another mount point.
+- Sanoid keeps 30 days of daily snapshots of each replica, against 7 on the
+  SSD. The replicated datasets hold under 10 GB, and `media` has about 3 TB
+  free, so a month of history costs little. The Prometheus and Loki volumes
+  change the most each day, so their snapshots take the most space on the
+  HDD. That costs only HDD space.
+- Syncoid runs as the `syncoid` user. Each unit grants it `hold,send` on its
+  source and `create,mount,receive,rollback` on its replica, or on
+  `media/replicas` before the first run, and takes them back when it ends.
+  The units run one at a time because of that: a unit that ends would take
+  back the permissions on `media/replicas` that another's first run uses.
+- Without `media/replicas`, for example while the USB disk is missing, every
+  unit fails before it sends anything, and `systemctl --failed` lists it.
+  Nothing is written elsewhere. Sanoid keeps taking its snapshots on the SSD.
+
+Three cases need a hand:
+
+- A volume created after the day's snapshot has no snapshot yet. If it is
+  created between 00:00 and 00:30 UTC, that night's `syncoid-rpool-k8s` run
+  fails for it alone; the next run copies it.
+- If a replica falls more than 7 days behind, for example after the USB disk
+  was away for a week, the SSD no longer has its newest snapshot, and its
+  unit fails. Rename the old replica with `sudo zfs rename`, start the unit
+  for a full copy, then destroy the old replica.
+- The replica of a deleted volume stays, with its last 30 snapshots. Destroy
+  it with `sudo zfs destroy -r` once the volume is no longer needed.
+
+### 5.2 Create the target
+
+`media/replicas` must exist before the first run. Like `media/k8s` in step
+1.3, it is created once, by hand: Disko does not manage the `media` pool. A
+unit that created it would run at every boot for a step needed once, and
+would have to wait for the import of `media` itself. The syncoid units
+already check the target, so a missing one fails visibly.
+
+```sh
+sudo zfs create -o mountpoint=none media/replicas &&
+  zfs get -H -o value mountpoint media/replicas
+```
+
+Go on only if it prints `none`.
+
+### 5.3 Activate and run the first replication
+
+The volumes restored on 16 December have no snapshot until the daily
+snapshot of 00:00 UTC on 18 December, 21:00 on 17 December in São Paulo.
+Activate the configuration, as in step 4.1:
+
+```sh
+make switch HOST=saradomin-zfs DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1
+systemctl list-timers 'syncoid-*' --no-pager
+```
+
+Go on only if four `syncoid-*` timers are listed. Then check that every
+dataset to replicate has a daily snapshot. This prints nothing when they all
+do:
+
+```sh
+for ds in rpool/root rpool/var rpool/rancher/server $(zfs list -H -o name -r rpool/k8s); do
+  zfs list -H -t snapshot -o name -d 1 "$ds" | grep -q '@autosnap_' || echo "no snapshot: $ds"
+done
+```
+
+Run the first replication by hand rather than wait for the timers. The
+command returns once the four units have run, one at a time:
+
+```sh
+sudo systemctl start syncoid-rpool-k8s.service syncoid-rpool-rancher-server.service \
+  syncoid-rpool-root.service syncoid-rpool-var.service
+systemctl --failed --no-pager
+journalctl -u 'syncoid-*' --since today -o cat --no-pager | tail -n 30
+zfs list -r -t all -o name,used,mountpoint,mounted media/replicas
+zfs list -H -t snapshot -o name -r rpool | grep -v '@autosnap_'
+```
+
+Go on only if all of these are true:
+
+- `systemctl --failed` lists no `syncoid-*` unit.
+- `zfs list` shows the four replicas of 5.1, a replica of each volume under
+  `media/replicas/rpool-k8s`, and each with the newest `autosnap_` snapshot of
+  its source.
+- Every filesystem under `media/replicas` shows mount point `none` and
+  `mounted` `no`.
+- The last command prints nothing: syncoid took no snapshot on `rpool`.
+
+If a unit fails, read its journal with
+`journalctl -u syncoid-rpool-k8s.service -o cat`. Running it again is safe:
+a run sends only what the replica lacks.
+
+### 5.4 Test a restore
+
+Restore one small volume from its replica into a scratch dataset, then
+compare it with the same snapshot on the SSD. Neither step touches the live
+volume. Pick a volume of a few MB from the listing:
+
+```sh
+zfs list -r -o name,used media/replicas/rpool-k8s
+pv=pvc-...   # as listed
+snap=$(zfs list -H -t snapshot -o name -s creation "media/replicas/rpool-k8s/$pv" |
+  tail -n 1 | cut -d @ -f 2)
+echo "$snap"
+```
+
+`rpool/restore-test` receives the replica, and `rpool/restore-source` is a
+clone of the same snapshot on the SSD:
+
+```sh
+: "${pv:?}" "${snap:?}" &&
+  sudo zfs send "media/replicas/rpool-k8s/$pv@$snap" |
+  sudo zfs receive -u -o mountpoint=/mnt/restore/replica rpool/restore-test &&
+  sudo zfs mount rpool/restore-test &&
+  sudo zfs clone -o mountpoint=/mnt/restore/source "rpool/k8s/$pv@$snap" rpool/restore-source &&
+  sudo diff -r --no-dereference /mnt/restore/source /mnt/restore/replica &&
+  sudo ls -la /mnt/restore/replica &&
+  echo RESTORE-OK
+```
+
+Go on only if it prints `RESTORE-OK` and `ls` lists the app's files. Then
+delete both. The clone holds the SSD snapshot, which sanoid cannot prune while
+it exists:
+
+```sh
+sudo zfs destroy rpool/restore-source &&
+  sudo zfs destroy -r rpool/restore-test &&
+  sudo rmdir /mnt/restore/source /mnt/restore/replica /mnt/restore
+```
+
+### 5.5 Delete the staging
 
 The staging holds the SOPS age key and the SSH host keys. Delete it once the
 apps run from their new volumes and the CNPG cluster is restored:

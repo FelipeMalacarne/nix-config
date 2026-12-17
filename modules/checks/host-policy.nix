@@ -169,6 +169,15 @@ in
             assertion = saradominZfs.my.zfs.dailySnapshots."rpool/k8s".recursive or false;
             message = "Saradomin on ZFS must snapshot every OpenEBS volume under rpool/k8s daily.";
           }
+          {
+            assertion = lib.all (
+              dataset:
+              lib.any (command: command.source == dataset && !lib.hasPrefix "rpool/" command.target) (
+                lib.attrValues saradominZfs.services.syncoid.commands
+              )
+            ) (lib.attrNames saradominZfs.my.zfs.dailySnapshots);
+            message = "Saradomin on ZFS must replicate every snapshotted dataset off the SSD: the app configs live only there.";
+          }
         ];
 
         zaros-storage = mkAssertCheck "zaros-storage" [

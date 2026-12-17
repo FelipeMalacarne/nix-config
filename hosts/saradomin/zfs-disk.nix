@@ -110,4 +110,7 @@ in
     "rpool/rancher/server" = { };
     "rpool/k8s".recursive = true;
   };
+  # A copy on the USB disk for the loss of the SSD. docs/saradomin-zfs.md
+  # phase 5 creates it.
+  my.zfs.replica.target = "media/replicas";
 }

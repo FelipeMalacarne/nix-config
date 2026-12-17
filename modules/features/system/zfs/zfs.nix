@@ -1,11 +1,28 @@
 {
   flake.modules.nixos.zfs =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       cfg = config.my.zfs;
       zfs = "${config.boot.zfs.package}/sbin/zfs";
-      inExtraPool =
-        fs: fs.fsType == "zfs" && lib.elem (lib.head (lib.splitString "/" fs.device)) cfg.extraPools;
+      poolOf = dataset: lib.head (lib.splitString "/" dataset);
+      inExtraPool = fs: fs.fsType == "zfs" && lib.elem (poolOf fs.device) cfg.extraPools;
+      inherit (cfg.replica) target;
+      # rpool/k8s goes to <target>/rpool-k8s, through syncoid-rpool-k8s.service.
+      # Flat names keep every replica a child of the target, the one dataset
+      # that exists before the first run.
+      replicas = lib.mapAttrs' (
+        dataset: snapshots:
+        lib.nameValuePair (lib.replaceStrings [ "/" ] [ "-" ] dataset) {
+          inherit dataset;
+          inherit (snapshots) recursive;
+        }
+      ) cfg.dailySnapshots;
+      replicating = target != null && cfg.dailySnapshots != { };
     in
     {
       options.my.zfs = {
@@ -61,6 +78,20 @@
             seven daily snapshots and no other kind.
           '';
         };
+
+        replica.target = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "media/replicas";
+          description = ''
+            A dataset on another pool that receives every dataset of
+            dailySnapshots, with its daily snapshots, once a day. Each lands
+            in a child named after its path, so rpool/k8s and its children go
+            to <target>/rpool-k8s. The replicas never mount, and they keep
+            30 days of daily snapshots. Create the target once, with
+            mountpoint=none.
+          '';
+        };
       };
 
       config = {
@@ -68,6 +99,11 @@
           {
             assertion = !lib.any inExtraPool (lib.attrValues config.fileSystems);
             message = "my.zfs.extraPools must not be mounted through fileSystems: that mount would wait for the pool at boot.";
+          }
+          {
+            assertion =
+              target == null || !lib.elem (poolOf target) (map poolOf (lib.attrNames cfg.dailySnapshots));
+            message = "my.zfs.replica.target must be on another pool than the datasets it replicates: a replica on the same disks does not survive their loss.";
           }
         ];
 
@@ -83,35 +119,118 @@
           trim.enable = true;
         };
 
-        services.sanoid = lib.mkIf (cfg.dailySnapshots != { }) {
+        services.sanoid = lib.mkIf (cfg.dailySnapshots != { }) (
+          lib.mkMerge [
+            {
+              enable = true;
+              # Sanoid's own defaults also keep 48 hourly and 6 monthly snapshots.
+              templates.daily = {
+                hourly = 0;
+                daily = 7;
+                monthly = 0;
+                yearly = 0;
+                autosnap = true;
+                autoprune = true;
+              };
+              datasets = lib.mapAttrs (_: dataset: {
+                useTemplate = [ "daily" ];
+                recursive = if dataset.recursive then "zfs" else false;
+              }) cfg.dailySnapshots;
+            }
+            # The replicas receive only daily snapshots, which sanoid prunes
+            # there too. The target keeps a month of history, the source a
+            # week.
+            (lib.mkIf replicating {
+              templates.replica = {
+                daily = 30;
+                autosnap = false;
+                autoprune = true;
+              };
+              datasets.${target} = {
+                useTemplate = [ "replica" ];
+                recursive = true;
+              };
+            })
+          ]
+        );
+
+        services.syncoid = lib.mkIf replicating {
           enable = true;
-          # Sanoid's own defaults also keep 48 hourly and 6 monthly snapshots.
-          templates.daily = {
-            hourly = 0;
-            daily = 7;
-            monthly = 0;
-            yearly = 0;
-            autosnap = true;
-            autoprune = true;
+          # Sanoid runs hourly in UTC and takes the daily snapshots in its
+          # first run after 23:59, at 00:00.
+          interval = "*-*-* 00:30:00 UTC";
+          # Sends sanoid's snapshots, which sanoid prunes on the target too,
+          # and never takes or destroys a snapshot on the source.
+          commonArgs = [
+            "--no-sync-snap"
+            "--include-snaps=^autosnap_"
+          ];
+          localSourceAllow = [
+            "hold"
+            "send"
+          ];
+          localTargetAllow = [
+            "create"
+            "mount"
+            "receive"
+            "rollback"
+          ];
+          service = {
+            # After a missed run, the timer starts the units at boot: wait
+            # for sanoid's snapshots and for the target's pool.
+            after = [
+              "sanoid.service"
+              "zfs-import-${poolOf target}.service"
+            ];
+            serviceConfig = {
+              # Upstream's simple units count as started at once, so units
+              # ordered after them would not wait for the transfer.
+              Type = "oneshot";
+              # A run fails before it sends anything without its target, as
+              # when the target's pool is missing. The sends carry no
+              # properties, so every replica inherits the target's mount
+              # point, which must be none.
+              ExecStartPre = [
+                "+${pkgs.writeShellScript "syncoid-target" ''
+                  mountpoint=$(${zfs} get -H -o value mountpoint ${lib.escapeShellArg target}) || exit 1
+                  if [ "$mountpoint" != none ]; then
+                    echo "${target} has mountpoint=$mountpoint; its replicas would mount." >&2
+                    exit 1
+                  fi
+                ''}"
+              ];
+            };
           };
-          datasets = lib.mapAttrs (_: dataset: {
-            useTemplate = [ "daily" ];
-            recursive = if dataset.recursive then "zfs" else false;
-          }) cfg.dailySnapshots;
+          commands = lib.mapAttrs (name: replica: {
+            source = replica.dataset;
+            target = "${target}/${name}";
+            inherit (replica) recursive;
+            # The receive does not mount it either.
+            recvOptions = "u";
+            # The units run one at a time. A unit's first run receives with
+            # permissions on the target that every unit revokes as it ends.
+            service.after = map (other: "syncoid-${other}.service") (
+              lib.filter (other: other < name) (lib.attrNames replicas)
+            );
+          }) replicas;
         };
 
         # Upstream makes zfs-import.target require each pool's import and
         # orders it before the target. zfs-mount.service, and with it
         # local-fs.target, would then wait up to a minute for a missing disk,
         # and the target would fail.
-        systemd.services = lib.genAttrs (map (pool: "zfs-import-${pool}") cfg.extraPools) (_: {
-          requiredBy = lib.mkForce [ ];
-          before = lib.mkForce [ "shutdown.target" ];
-          after = [ "zfs-mount.service" ];
-          wantedBy = [ "zfs.target" ];
-          # Imports run with -N, and zfs-mount.service has already run.
-          postStart = "${zfs} mount -a";
-        });
+        systemd.services = lib.mkMerge [
+          (lib.genAttrs (map (pool: "zfs-import-${pool}") cfg.extraPools) (_: {
+            requiredBy = lib.mkForce [ ];
+            before = lib.mkForce [ "shutdown.target" ];
+            after = [ "zfs-mount.service" ];
+            wantedBy = [ "zfs.target" ];
+            # Imports run with -N, and zfs-mount.service has already run.
+            postStart = "${zfs} mount -a";
+          }))
+          # So that syncoid, ordered after sanoid, waits for its snapshots.
+          (lib.mkIf replicating { sanoid.serviceConfig.Type = "oneshot"; })
+        ];
       };
     };
 }

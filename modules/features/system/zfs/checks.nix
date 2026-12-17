@@ -37,6 +37,30 @@
         }
       ];
       sanoid = withSnapshots.services.sanoid;
+      replicaTo =
+        target:
+        withZfs [
+          {
+            my.zfs = {
+              extraPools = [ "media" ];
+              dailySnapshots = {
+                "rpool/root" = { };
+                "rpool/rancher/server" = { };
+                "rpool/k8s".recursive = true;
+              };
+              replica.target = target;
+            };
+          }
+        ];
+      withReplica = replicaTo "media/replicas";
+      syncoid = withReplica.services.syncoid;
+      replicaUnits = [
+        "rpool-k8s"
+        "rpool-rancher-server"
+        "rpool-root"
+      ];
+      unit = name: withReplica.systemd.services."syncoid-${name}";
+      execStart = name: (unit name).serviceConfig.ExecStart;
       holds = host: lib.all (check: check.assertion) host.assertions;
       waitsFor = unit: lib.elem unit (mediaImport.requiredBy ++ mediaImport.before);
     in
@@ -127,6 +151,72 @@
                 }
               ]);
             message = "An extra pool must not be mounted through fileSystems.";
+          }
+          {
+            assertion =
+              !withSnapshots.services.syncoid.enable && !(withSnapshots.services.sanoid.templates ? replica);
+            message = "ZFS must not replicate without my.zfs.replica.target.";
+          }
+          {
+            assertion =
+              lib.attrNames syncoid.commands == replicaUnits
+              && lib.hasSuffix " rpool/k8s media/replicas/rpool-k8s" (execStart "rpool-k8s")
+              && lib.hasSuffix " rpool/rancher/server media/replicas/rpool-rancher-server" (
+                execStart "rpool-rancher-server"
+              )
+              && lib.hasInfix " -r " (execStart "rpool-k8s")
+              && !lib.hasInfix " -r " (execStart "rpool-root");
+            message = "Syncoid must replicate each dataset of my.zfs.dailySnapshots to a child of the target named after its path, its children too when recursive.";
+          }
+          {
+            assertion = lib.all (
+              name:
+              lib.hasInfix "--no-sync-snap '--include-snaps=^autosnap_'" (execStart name)
+              && lib.intersectLists [ "snapshot" "destroy" ] syncoid.commands.${name}.localSourceAllow == [ ]
+            ) replicaUnits;
+            message = "Syncoid must send sanoid's snapshots only, and may never take or destroy a snapshot on the source.";
+          }
+          {
+            assertion = lib.all (
+              name:
+              lib.hasInfix "--sendoptions '' --recvoptions u " (execStart name)
+              && lib.hasPrefix "+" (lib.head (unit name).serviceConfig.ExecStartPre)
+              && lib.hasSuffix "-syncoid-target" (lib.head (unit name).serviceConfig.ExecStartPre)
+            ) replicaUnits;
+            message = "A run must fail without its target, and a replica must never mount: syncoid sends no properties and receives unmounted, once a check finds the target, whose mount point every replica inherits, with mountpoint=none.";
+          }
+          {
+            assertion = lib.all (
+              name:
+              withReplica.systemd.timers."syncoid-${name}".timerConfig.Persistent
+              && (unit name).serviceConfig.Type or null == "oneshot"
+              && withReplica.systemd.services.sanoid.serviceConfig.Type or null == "oneshot"
+              && lib.all (dependency: lib.elem dependency (unit name).after) [
+                "sanoid.service"
+                "zfs-import-media.service"
+              ]
+            ) replicaUnits;
+            message = "Syncoid must run daily, catch up a missed run, and wait for sanoid's snapshots and the target's pool; both must be oneshot units for that wait to hold.";
+          }
+          {
+            assertion =
+              lib.elem "syncoid-rpool-k8s.service" (unit "rpool-root").after
+              && lib.elem "syncoid-rpool-rancher-server.service" (unit "rpool-root").after
+              && !lib.elem "syncoid-rpool-root.service" (unit "rpool-k8s").after;
+            message = "The syncoid units must run one at a time: each revokes the target's permissions that another's first run uses.";
+          }
+          {
+            assertion =
+              withReplica.services.sanoid.datasets."media/replicas".useTemplate == [ "replica" ]
+              && withReplica.services.sanoid.datasets."media/replicas".recursive == true
+              && withReplica.services.sanoid.templates.replica.daily == 30
+              && !withReplica.services.sanoid.templates.replica.autosnap
+              && withReplica.services.sanoid.templates.replica.autoprune;
+            message = "Sanoid must keep 30 daily snapshots of every replica and take none there.";
+          }
+          {
+            assertion = holds withReplica && !holds (replicaTo "rpool/replicas");
+            message = "A replica must be on another pool than the datasets it replicates.";
           }
         ];
       };
