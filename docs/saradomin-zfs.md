@@ -465,6 +465,10 @@ ssh root@saradomin reboot
 If the first boot stops in the initrd because it cannot import `rpool`, add
 `zfs_force=1` to the kernel command line in the boot menu, once.
 
+On the first boot, the firmware started another disk's boot loader: the new
+ESP had no NVRAM boot entry yet. Choosing the SSD in the firmware boot menu
+fixed it.
+
 Once saradomin is back, delete the copies of the host state outside the
 staging:
 
@@ -502,6 +506,8 @@ Go on only if all of these are true:
 - `swapon` shows zram above the swap partition.
 - `cmp` prints nothing, `/run/secrets` lists the secrets and Tailscale is
   connected as saradomin.
+
+After the reinstall, `cmp` with `sudo` matched all 10 identity files.
 
 Until a nix-config pull request makes the ZFS layout `saradomin`'s own, as
 zaros did for Btrfs, activate `saradomin-zfs`.
