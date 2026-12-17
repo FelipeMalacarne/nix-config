@@ -2,7 +2,7 @@
   # Boots the layout in QEMU without network beyond the host, reachable with
   # ssh -p 2223 felipe@localhost:
   #   TMPDIR=/data/vm \
-  #     nix run .#nixosConfigurations.saradomin-zfs.config.system.build.vmWithDisko
+  #     nix run .#nixosConfigurations.saradomin.config.system.build.vmWithDisko
   # The script keeps its disk overlays in TMPDIR. The VM has no media disk.
   virtualisation.vmVariantWithDisko = {
     virtualisation = {

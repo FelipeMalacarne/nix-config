@@ -14,7 +14,7 @@ time.
 | SSD BIWIN 476.9 GB | `pci-0000:00:17.0-ata-2.0` | `rpool` | The system, k3s and the volumes of the `ssd` and `ssd-db` classes |
 | HDD Toshiba MQ04UBB400 4 TB, USB 3 | `pci-0000:00:14.0-usb-0:2:1.0-scsi-0:0:0:0` on 14 December 2026 | `media` | The volumes of the `hdd` class: the media library |
 
-`hosts/saradomin/zfs-disk.nix` declares the SSD alone: a 1 GiB ESP, 8 GiB
+`hosts/saradomin/disk.nix` declares the SSD alone: a 1 GiB ESP, 8 GiB
 of swap and `rpool` on the rest, with `ashift=12`, `compression=lz4`,
 `atime=off`, `xattr=sa`, `acltype=posixacl` and `mountpoint=none`. The
 `media` pool is created by hand, once, by the commands below. A reinstall
@@ -55,17 +55,18 @@ The `zfs` feature (`modules/features/system/zfs/`) sets the rest:
 - Saradomin never forces an import. A pool last imported under another host
   ID needs `zpool import -f`, once, by hand.
 
-Until phase 3, two outputs exist. `saradomin` keeps the installed ext4
-layout, and `saradomin-zfs` is saradomin on the ZFS layout, with zram as its
-main swap. Each refuses to activate over the other's root filesystem.
+Until 17 December 2026, two outputs existed: `saradomin` on the installed
+ext4 layout and `saradomin-zfs` on the ZFS layout. The ZFS layout is now
+`saradomin`'s own, with zram as its main swap, and `saradomin` refuses to
+activate unless the running `/` is ZFS.
 
 ### Rehearse the layout in a VM
 
-On zaros, boot `saradomin-zfs` in QEMU without a network beyond the host:
+On zaros, boot `saradomin` in QEMU without a network beyond the host:
 
 ```sh
 TMPDIR=/data/vm \
-  nix run .#nixosConfigurations.saradomin-zfs.config.system.build.vmWithDisko
+  nix run .#nixosConfigurations.saradomin.config.system.build.vmWithDisko
 ssh -p 2223 felipe@localhost
 ```
 
@@ -245,8 +246,10 @@ keep the hard links between `/data/downloads` and `/data/media`, so it
 copies `/data` in one pass, with hard links, while nothing writes to it.
 
 Once every media app mounts `media-library` and the library is checked,
-a nix-config pull request removes the `/data` directories of
-`hosts/saradomin/storage.nix`.
+the `/data` directories leave `hosts/saradomin/storage.nix`. Done: the copy
+of 15 December 2026 moved 260 GB with every hard link, and the media apps,
+the file browser and Aerofoil run on the volume. Phase 3 erased the old
+`/data` with the SSD, and the rules left on 17 December 2026.
 
 ## Phase 2: stage on the media pool
 
@@ -328,7 +331,7 @@ Bitwarden. It is the only key that decrypts this repository's secrets.
 ## Phase 3: reinstall the SSD
 
 nixos-anywhere, run from zaros, boots saradomin into a NixOS installer in RAM
-with kexec, runs the Disko script of `saradomin-zfs` on the SSD, installs
+with kexec, runs the Disko script of `saradomin` on the SSD, installs
 the system, copies the staged host state into it and reboots. A deploy with
 `nixos-rebuild --target-host felipe@saradomin` does not work: saradomin's
 nix-daemon trusts only root. nixos-anywhere logs in as `felipe` and runs the
@@ -373,7 +376,7 @@ Disko script runs. From a checkout of this repository on zaros:
 ```sh
 kexec=https://github.com/nix-community/nixos-images/releases/download/nixos-26.11/nixos-kexec-installer-noninteractive-x86_64-linux.tar.gz
 nix run --inputs-from . nixpkgs#nixos-anywhere -- \
-  --flake .#saradomin-zfs --target-host felipe@saradomin \
+  --flake .#saradomin --target-host felipe@saradomin \
   --kexec "$kexec" --phases kexec
 ```
 
@@ -417,14 +420,14 @@ the layout.
 ```sh
 extra=/run/user/$(id -u)/fel159-extra
 nix run --inputs-from . nixpkgs#nixos-anywhere -- \
-  --flake .#saradomin-zfs --target-host root@saradomin \
+  --flake .#saradomin --target-host root@saradomin \
   --extra-files "$extra" --phases disko,install
 ```
 
 If it stops before the `disko` phase, nothing is erased: power-cycle
 saradomin. If it stops after it, the old system is gone. Run the same command
 again, from step 3.2 if the installer is gone, or reinstall the ext4 layout with `--flake .#saradomin`
-and restore it from `/mnt/staging`. The installer ISO of `docs/installer.md`
+from a commit before 17 December 2026 and restore it from `/mnt/staging`. The installer ISO of `docs/installer.md`
 is the fallback when kexec fails.
 
 If `nixos-install` stops on the pre-switch check (`This configuration mounts
@@ -433,7 +436,7 @@ the check. `NIXOS_NO_CHECK=1` set on zaros does not reach it: nixos-anywhere
 1.13.0 exports the variable on the installer, where it is not set.
 
 ```sh
-system=$(nix eval --raw .#nixosConfigurations.saradomin-zfs.config.system.build.toplevel)
+system=$(nix eval --raw .#nixosConfigurations.saradomin.config.system.build.toplevel)
 ssh root@saradomin \
   "NIXOS_NO_CHECK=1 nixos-install --no-root-passwd --no-channel-copy --system $system"
 ```
@@ -510,12 +513,11 @@ Go on only if all of these are true:
 
 After the reinstall, `cmp` with `sudo` matched all 10 identity files.
 
-Until a nix-config pull request makes the ZFS layout `saradomin`'s own, as
-zaros did for Btrfs, activate `saradomin-zfs`.
-`make switch HOST=saradomin` refuses, because its layout mounts `/` as ext4:
+A nix-config pull request made the ZFS layout `saradomin`'s own on
+17 December 2026, as zaros did for Btrfs. Activate it as usual:
 
 ```sh
-make switch HOST=saradomin-zfs DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1
+make switch HOST=saradomin
 ```
 
 ### 4.2 Restore the home
@@ -543,6 +545,16 @@ brings the apps back: OpenEBS and its classes first, then each app with its
 volumes from `/mnt/staging/pvcs` in the new classes, one app at a time, and
 the CNPG cluster restored from `/mnt/staging/postgres`.
 
+Once no volume is left in the `local-path` class, k3s runs with
+`--disable=local-storage` (`my.k3s.disable` in
+`hosts/saradomin/storage.nix`), and deletes the provisioner and its class.
+On 17 December 2026, every volume was in `ssd`, `ssd-db`, `ssd-shared` or
+`hdd`:
+
+```sh
+kubectl --context=saradomin get pv -o custom-columns=NAME:.metadata.name,SC:.spec.storageClassName
+```
+
 ## Phase 5: replicas and cleanup
 
 ### 5.1 The replica on the media pool
@@ -553,7 +565,7 @@ on 16 December 2026. Felipe chose a dataset on the `media` pool instead:
 Postgres to R2, but the app configs, such as those of Home Assistant, n8n,
 the *arr apps and Grafana, live only on the SSD.
 
-`my.zfs.replica.target` in `hosts/saradomin/zfs-disk.nix` sets the target.
+`my.zfs.replica.target` in `hosts/saradomin/disk.nix` sets the target.
 The `zfs` feature then replicates every dataset that sanoid snapshots, with
 syncoid:
 
@@ -624,7 +636,7 @@ snapshot of 00:00 UTC on 18 December, 21:00 on 17 December in São Paulo.
 Activate the configuration, as in step 4.1:
 
 ```sh
-make switch HOST=saradomin-zfs DANGEROUS_ALLOW_LOCAL_CROSS_HOST=1
+make switch HOST=saradomin
 systemctl list-timers 'syncoid-*' --no-pager
 ```
 
