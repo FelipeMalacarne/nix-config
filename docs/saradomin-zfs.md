@@ -2,9 +2,9 @@
 
 Saradomin keeps everything on one ext4 filesystem on its SSD: the system,
 k3s, the persistent volumes and the media in `/data`. This runbook moves it
-to three ZFS pools without losing the host state, the k3s CA or the Postgres
+to two ZFS pools without losing the host state, the k3s CA or the Postgres
 data (FEL-159). Its five phases each end in a state that works on its own.
-Phases 1, 3 and 5 each erase a disk; run each only with Felipe's OK at the
+Phases 1 and 3 each erase a disk; run each only with Felipe's OK at the
 time.
 
 ## The layout
@@ -13,13 +13,12 @@ time.
 | --- | --- | --- | --- |
 | SSD BIWIN 476.9 GB | `pci-0000:00:17.0-ata-2.0` | `rpool` | The system, k3s and the volumes of the `ssd` and `ssd-db` classes |
 | HDD Toshiba MQ04UBB400 4 TB, USB 3 | `pci-0000:00:14.0-usb-0:2:1.0-scsi-0:0:0:0` on 14 December 2026 | `media` | The volumes of the `hdd` class: the media library |
-| HDD ST320LM001 320 GB | `pci-0000:00:17.0-ata-1.0` | `tank` | The syncoid replicas, from phase 5 on |
 
 `hosts/saradomin/zfs-disk.nix` declares the SSD alone: a 1 GiB ESP, 8 GiB
 of swap and `rpool` on the rest, with `ashift=12`, `compression=lz4`,
 `atime=off`, `xattr=sa`, `acltype=posixacl` and `mountpoint=none`. The
-`media` and `tank` pools are created by hand, once, by the commands below. A
-reinstall runs the Disko script, which then never formats the HDDs.
+`media` pool is created by hand, once, by the commands below. A reinstall
+runs the Disko script, which then never formats the HDD.
 
 | Dataset | Mount point | Notes |
 | --- | --- | --- |
@@ -466,6 +465,10 @@ ssh root@saradomin reboot
 If the first boot stops in the initrd because it cannot import `rpool`, add
 `zfs_force=1` to the kernel command line in the boot menu, once.
 
+On the first boot, the firmware started another disk's boot loader: the new
+ESP had no NVRAM boot entry yet. Choosing the SSD in the firmware boot menu
+fixed it.
+
 Once saradomin is back, delete the copies of the host state outside the
 staging:
 
@@ -504,6 +507,8 @@ Go on only if all of these are true:
 - `cmp` prints nothing, `/run/secrets` lists the secrets and Tailscale is
   connected as saradomin.
 
+After the reinstall, `cmp` with `sudo` matched all 10 identity files.
+
 Until a nix-config pull request makes the ZFS layout `saradomin`'s own, as
 zaros did for Btrfs, activate `saradomin-zfs`.
 `make switch HOST=saradomin` refuses, because its layout mounts `/` as ext4:
@@ -537,39 +542,17 @@ brings the apps back: OpenEBS and its classes first, then each app with its
 volumes from `/mnt/staging/pvcs` in the new classes, one app at a time, and
 the CNPG cluster restored from `/mnt/staging/postgres`.
 
-## Phase 5: the replica pool and cleanup
+## Phase 5: replicas and cleanup
 
-### 5.1 Check the 320 GB HDD
+### 5.1 Choose the replica target
 
-Run its long SMART self-test first; it takes a few hours:
+The 320 GB HDD, meant for a `tank` replica pool, was removed from saradomin
+on 16 December 2026. The replica target is still to be decided; a dataset on
+the `media` pool is the leading option. Once it is chosen, a nix-config pull
+request adds the syncoid replication of the snapshotted datasets to it. Once
+the first replica exists, restore one volume from a snapshot as a test.
 
-```sh
-disk=/dev/disk/by-path/pci-0000:00:17.0-ata-1.0
-sudo smartctl -t long "$disk"
-sudo smartctl -l selftest -H -A "$disk"
-```
-
-Go on only if the self-test completed without error, the health is `PASSED`
-and `Reallocated_Sector_Ct` and `Current_Pending_Sector` are 0. The disk held
-the NTFS partitions of an old Windows install on 14 December 2026; check with
-`lsblk` that it holds nothing to keep.
-
-### 5.2 Create the tank pool
-
-```sh
-: "${disk:?}" &&
-  sudo wipefs --all "$disk"-part[0-9]* "$disk" &&
-  sudo zpool create -o ashift=12 \
-    -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl -O mountpoint=none \
-    tank "$disk" &&
-  echo TANK-OK
-```
-
-Then a nix-config pull request adds `tank` to `my.zfs.extraPools` and the
-syncoid replication of the snapshotted datasets to `tank`. Once the first
-replica exists, restore one volume from a snapshot as a test.
-
-### 5.3 Delete the staging
+### 5.2 Delete the staging
 
 The staging holds the SOPS age key and the SSH host keys. Delete it once the
 apps run from their new volumes and the CNPG cluster is restored:

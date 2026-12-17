@@ -11,9 +11,8 @@ in
 {
   imports = [ inputs.disko.nixosModules.disko ];
 
-  # Disko declares the SSD alone. The media and tank pools are created once
-  # by hand, as docs/saradomin-zfs.md describes, so a reinstall never formats
-  # the HDDs.
+  # Disko declares the SSD alone. The media pool is created once by hand, as
+  # docs/saradomin-zfs.md describes, so a reinstall never formats the HDD.
   disko.devices = {
     disk.main = {
       # SATA port of the 512 GB SSD. Kernel names swap with the old HDD on
