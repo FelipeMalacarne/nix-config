@@ -246,8 +246,10 @@ keep the hard links between `/data/downloads` and `/data/media`, so it
 copies `/data` in one pass, with hard links, while nothing writes to it.
 
 Once every media app mounts `media-library` and the library is checked,
-a nix-config pull request removes the `/data` directories of
-`hosts/saradomin/storage.nix`.
+the `/data` directories leave `hosts/saradomin/storage.nix`. Done: the copy
+of 15 December 2026 moved 260 GB with every hard link, and the media apps,
+the file browser and Aerofoil run on the volume. Phase 3 erased the old
+`/data` with the SSD, and the rules left on 17 December 2026.
 
 ## Phase 2: stage on the media pool
 
@@ -542,6 +544,16 @@ kubeconfig from before the reinstall still connects. The gielinor pull request
 brings the apps back: OpenEBS and its classes first, then each app with its
 volumes from `/mnt/staging/pvcs` in the new classes, one app at a time, and
 the CNPG cluster restored from `/mnt/staging/postgres`.
+
+Once no volume is left in the `local-path` class, k3s runs with
+`--disable=local-storage` (`my.k3s.disable` in
+`hosts/saradomin/storage.nix`), and deletes the provisioner and its class.
+On 17 December 2026, every volume was in `ssd`, `ssd-db`, `ssd-shared` or
+`hdd`:
+
+```sh
+kubectl --context=saradomin get pv -o custom-columns=NAME:.metadata.name,SC:.spec.storageClassName
+```
 
 ## Phase 5: replicas and cleanup
 

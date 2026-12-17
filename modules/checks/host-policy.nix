@@ -170,6 +170,11 @@ in
             ) (lib.attrNames saradomin.my.zfs.dailySnapshots);
             message = "Saradomin must replicate every snapshotted dataset off the SSD: the app configs live only there.";
           }
+          {
+            # Every volume lives in an OpenEBS ZFS class.
+            assertion = lib.hasInfix "--disable=local-storage" saradomin.systemd.services.k3s.serviceConfig.ExecStart;
+            message = "Saradomin's k3s must not deploy the local-path provisioner.";
+          }
         ];
 
         zaros-storage = mkAssertCheck "zaros-storage" [
