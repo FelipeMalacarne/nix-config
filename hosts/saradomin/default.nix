@@ -2,11 +2,11 @@
 {
   imports = with self.modules.nixos; [
     ./disk.nix
-    ./disk-guard.nix
     ./hardware.nix
     ./settings.nix
     ./network.nix
     ./storage.nix
+    ./vm.nix
     # profiles
     server
     ai
@@ -21,5 +21,6 @@
     internal-ca
     smartd
     zfs
+    zram
   ];
 }

@@ -14,8 +14,11 @@ describe how the features behave.
   disk in `data-disk.nix`. zaros refuses to activate unless the running `/`
   is Btrfs and the data disk, when present, is Btrfs. It boots without the
   data disk.
-- `saradomin` — headless NixOS home server: Intel N95, 16 GB RAM, 512 GB NVMe.
-  k3s, Disko, Blocky, SSH and Tailscale.
+- `saradomin` — headless NixOS home server: Intel N95, 16 GB RAM, 512 GB
+  SATA SSD (BIWIN). k3s, Disko, Blocky, SSH and Tailscale. The SSD is on a
+  Disko/ZFS layout in `disk.nix`; the `media` pool on a 4 TB USB disk holds
+  the media and the daily replica. saradomin refuses to activate unless the
+  running `/` is ZFS. It boots without the USB disk.
 - `saradomin-vm` — VM variant of the server profile with OpenSSH and Tailscale.
 - `macbook` — Apple Silicon nix-darwin laptop with yabai, skhd and SketchyBar.
 - `installer` — the installer and rescue ISO, `nix build .#installer-iso`.

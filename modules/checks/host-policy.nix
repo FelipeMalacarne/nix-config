@@ -1,7 +1,6 @@
 { self, ... }:
 let
   saradomin = self.nixosConfigurations.saradomin.config;
-  saradominZfs = self.nixosConfigurations.saradomin-zfs.config;
   vm = self.nixosConfigurations.saradomin-vm.config;
   zaros = self.nixosConfigurations.zaros.config;
   macbook = self.darwinConfigurations.macbook.config;
@@ -50,10 +49,6 @@ in
         && !host.services.greetd.enable;
       editor = host: (homeOf host).my.neovim.package.outPath;
       zarosLayouts = [ zaros ];
-      saradominLayouts = [
-        saradomin
-        saradominZfs
-      ];
       stagingRules = lib.unique (
         lib.concatMap (host: lib.filter reachesStaging (tmpfilesRules host)) zarosLayouts
       );
@@ -90,13 +85,12 @@ in
           {
             assertion = lib.all (host: lib.intersectLists workstationOnly (selectedFeatures host) == [ ]) [
               saradomin
-              saradominZfs
               vm
             ];
             message = "Servers must not select gaming, GPU, game-streaming or game-client control features.";
           }
           {
-            assertion = headless saradomin && headless saradominZfs && headless vm;
+            assertion = headless saradomin && headless vm;
             message = "Servers must stay headless.";
           }
         ];
@@ -127,56 +121,54 @@ in
         ];
 
         # Evaluation only, as for zaros-vm.
-        saradomin-zfs-vm = mkAssertCheck "saradomin-zfs-vm" [
+        saradomin-disko-vm = mkAssertCheck "saradomin-disko-vm" [
           {
-            assertion = lib.hasSuffix ".drv" saradominZfs.system.build.vmWithDisko.drvPath;
-            message = "The saradomin ZFS layout must still evaluate as a vmWithDisko VM.";
+            assertion = lib.hasSuffix ".drv" saradomin.system.build.vmWithDisko.drvPath;
+            message = "The saradomin layout must still evaluate as a vmWithDisko VM.";
           }
         ];
 
         saradomin-storage = mkAssertCheck "saradomin-storage" [
           {
-            assertion = lib.all (
-              host:
-              lib.attrNames host.disko.devices.disk == [ "main" ]
-              && lib.all (pool: !(host.disko.devices.zpool or { } ? ${pool})) host.my.zfs.extraPools
-            ) saradominLayouts;
-            message = "Saradomin's Disko layouts must declare the system disk alone, never a pool on the HDDs: a reinstall would format them.";
+            assertion =
+              lib.attrNames saradomin.disko.devices.disk == [ "main" ]
+              && lib.all (pool: !(saradomin.disko.devices.zpool or { } ? ${pool})) saradomin.my.zfs.extraPools;
+            message = "Saradomin's Disko layout must declare the system disk alone, never the media pool: a reinstall would format it.";
           }
           {
-            assertion = lib.all (host: lib.elem "media" host.my.zfs.extraPools) saradominLayouts;
-            message = "Every saradomin layout must import the media pool, outside the boot path.";
+            assertion = lib.elem "media" saradomin.my.zfs.extraPools;
+            message = "Saradomin must import the media pool, outside the boot path.";
           }
           {
-            assertion = lib.all (host: host.system.preSwitchChecks ? systemDiskLayout) saradominLayouts;
-            message = "Every saradomin layout must check the system disk's filesystem before it activates.";
+            assertion = saradomin.system.preSwitchChecks ? systemDiskLayout;
+            message = "Saradomin must check the system disk's filesystem before it activates.";
           }
           {
-            assertion = swapsToZramFirst saradominZfs;
-            message = "Saradomin on ZFS must swap to zram before its disk swap, which has an explicit lower priority, with swappiness above 100.";
+            assertion = swapsToZramFirst saradomin;
+            message = "Saradomin must swap to zram before its disk swap, which has an explicit lower priority, with swappiness above 100.";
           }
           {
             assertion =
-              lib.all (path: saradominZfs.my.zfs.dailySnapshots ? ${(fileSystemOf saradominZfs path).device})
+              lib.all (path: saradomin.my.zfs.dailySnapshots ? ${(fileSystemOf saradomin path).device})
                 [
                   "/"
                   "/var/lib"
                   "/var/lib/rancher/k3s/server"
                 ];
-            message = "Saradomin on ZFS must snapshot daily the datasets of /, /var/lib and the k3s server state.";
+            message = "Saradomin must snapshot daily the datasets of /, /var/lib and the k3s server state.";
           }
           {
-            assertion = saradominZfs.my.zfs.dailySnapshots."rpool/k8s".recursive or false;
-            message = "Saradomin on ZFS must snapshot every OpenEBS volume under rpool/k8s daily.";
+            assertion = saradomin.my.zfs.dailySnapshots."rpool/k8s".recursive or false;
+            message = "Saradomin must snapshot every OpenEBS volume under rpool/k8s daily.";
           }
           {
             assertion = lib.all (
               dataset:
               lib.any (command: command.source == dataset && !lib.hasPrefix "rpool/" command.target) (
-                lib.attrValues saradominZfs.services.syncoid.commands
+                lib.attrValues saradomin.services.syncoid.commands
               )
-            ) (lib.attrNames saradominZfs.my.zfs.dailySnapshots);
-            message = "Saradomin on ZFS must replicate every snapshotted dataset off the SSD: the app configs live only there.";
+            ) (lib.attrNames saradomin.my.zfs.dailySnapshots);
+            message = "Saradomin must replicate every snapshotted dataset off the SSD: the app configs live only there.";
           }
         ];
 
