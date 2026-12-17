@@ -156,6 +156,19 @@ class ObsConfigTests(unittest.TestCase):
         self.assertEqual(self.scenes.read_text(), original)
         self.assertEqual(self.run_mode("check"), 1)
 
+    def test_unreadable_configuration_never_fails_apply(self):
+        websocket = self.config / "plugin_config/obs-websocket/config.json"
+        websocket.write_text("")
+        self.assertEqual(self.run_mode("apply"), 0)
+        self.assertEqual(self.run_mode("check"), 1)
+        self.assertEqual(websocket.read_text(), "")
+
+    def test_apply_keeps_file_modes(self):
+        websocket = self.config / "plugin_config/obs-websocket/config.json"
+        websocket.chmod(0o600)
+        self.run_mode("apply")
+        self.assertEqual(websocket.stat().st_mode & 0o777, 0o600)
+
     def test_detects_obs_by_its_wrapped_process_name(self):
         proc = self.root / "proc"
         (proc / "1").mkdir(parents=True)

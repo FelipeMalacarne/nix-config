@@ -156,14 +156,16 @@ def read_json(path):
 
 
 def write(path, text):
-    """Replace atomically, keeping the previous file beside it."""
+    """Replace atomically, keeping the previous file and its mode."""
+    mode = 0o644
     if path.exists():
         shutil.copy2(path, path.with_name(path.name + ".pre-obs-config"))
+        mode = path.stat().st_mode & 0o777
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     with os.fdopen(descriptor, "w") as handle:
         handle.write(text)
-    os.chmod(temporary, 0o644)
+    os.chmod(temporary, mode)
     os.replace(temporary, path)
 
 
@@ -214,7 +216,12 @@ def main(argv=None, running=obs_running):
     args = parser.parse_args(argv)
 
     spec = json.loads(args.spec.read_text())
-    files, changes = plan(spec, args.config_dir)
+    try:
+        files, changes = plan(spec, args.config_dir)
+    except (OSError, ValueError) as error:
+        # A file OBS left unreadable must not fail the activation.
+        print(f"obs-config: {error}", file=sys.stderr)
+        return 1 if args.mode == "check" else 0
     if files is None:
         print("\n".join(changes), file=sys.stderr)
         return 1 if args.mode == "check" else 0
@@ -229,8 +236,12 @@ def main(argv=None, running=obs_running):
     if running():
         print("OBS is running; not touching its configuration. Close OBS and run: obs-config apply", file=sys.stderr)
         return 0
-    for path, text in files.items():
-        write(path, text)
+    try:
+        for path, text in files.items():
+            write(path, text)
+    except OSError as error:
+        print(f"obs-config: {error}", file=sys.stderr)
+        return 0
     for change in changes:
         print(f"obs-config: {change}")
     return 0
