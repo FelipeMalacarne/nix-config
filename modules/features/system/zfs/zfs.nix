@@ -79,6 +79,17 @@
           '';
         };
 
+        exporter.interfaces = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          example = [ "cni0" ];
+          description = ''
+            Network interfaces on which the firewall admits scrapes of the
+            Prometheus ZFS exporter. The exporter listens on every address, so
+            without an interface here only the host itself reaches it.
+          '';
+        };
+
         replica.target = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
@@ -118,6 +129,24 @@
           autoScrub.enable = true;
           trim.enable = true;
         };
+
+        # Dataset usage and quotas, pool health, and the creation time of each
+        # snapshot, which tells a stale sanoid or syncoid run from a fresh one.
+        # The snapshot collector costs one series per snapshot and property, so
+        # it exports the creation time and the space used only. The volume collector
+        # is off because the pools hold no zvols, only filesystems.
+        services.prometheus.exporters.zfs = {
+          enable = true;
+          extraFlags = [
+            "--collector.dataset-snapshot"
+            "--properties.dataset-snapshot=creation,used"
+            "--no-collector.dataset-volume"
+            "--properties.dataset-filesystem=available,used,referenced,refquota,quota,usedbysnapshots,written"
+          ];
+        };
+        networking.firewall.interfaces = lib.genAttrs cfg.exporter.interfaces (_: {
+          allowedTCPPorts = [ config.services.prometheus.exporters.zfs.port ];
+        });
 
         services.sanoid = lib.mkIf (cfg.dailySnapshots != { }) (
           lib.mkMerge [

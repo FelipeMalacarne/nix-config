@@ -171,6 +171,33 @@ in
             message = "Saradomin must replicate every snapshotted dataset off the SSD: the app configs live only there.";
           }
           {
+            # Pods are the only scrapers; the host names their bridge. Physical
+            # interfaces (en*, wl*, eth*) and the tailnet's must not carry it.
+            assertion =
+              let
+                exporter = saradomin.services.prometheus.exporters.zfs;
+                opensPort = lib.attrNames (
+                  lib.filterAttrs (
+                    _: rules: lib.elem exporter.port rules.allowedTCPPorts
+                  ) saradomin.networking.firewall.interfaces
+                );
+                reachesOutside =
+                  name:
+                  name == saradomin.services.tailscale.interfaceName
+                  || lib.any (prefix: lib.hasPrefix prefix name) [
+                    "en"
+                    "wl"
+                    "eth"
+                  ];
+              in
+              exporter.enable
+              && opensPort != [ ]
+              && !lib.any reachesOutside opensPort
+              && !lib.elem exporter.port saradomin.networking.firewall.allowedTCPPorts
+              && !exporter.openFirewall;
+            message = "Saradomin must open the ZFS exporter only on a pod network interface, never globally, on a physical interface or on the tailnet.";
+          }
+          {
             # Every volume lives in an OpenEBS ZFS class.
             assertion = lib.hasInfix "--disable=local-storage" saradomin.systemd.services.k3s.serviceConfig.ExecStart;
             message = "Saradomin's k3s must not deploy the local-path provisioner.";
