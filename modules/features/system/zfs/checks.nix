@@ -116,11 +116,11 @@
               exporter.enable
               && lib.all (flag: lib.elem flag exporter.extraFlags) [
                 "--collector.dataset-snapshot"
-                "--properties.dataset-snapshot=creation"
+                "--properties.dataset-snapshot=creation,used"
                 "--no-collector.dataset-volume"
               ]
               && lib.any (lib.hasInfix "refquota") exporter.extraFlags;
-            message = "The ZFS exporter must run with the snapshot collector exporting only the creation time, and with refquota among the dataset properties.";
+            message = "The ZFS exporter must run with the snapshot collector exporting the creation time and used space, and with refquota among the dataset properties.";
           }
           {
             assertion =
