@@ -133,7 +133,8 @@
         # Dataset usage and quotas, pool health, and the creation time of each
         # snapshot, which tells a stale sanoid or syncoid run from a fresh one.
         # The snapshot collector costs one series per snapshot and property, so
-        # it exports the creation time and the space used only. The host has no volumes.
+        # it exports the creation time and the space used only. The volume collector
+        # is off because the pools hold no zvols, only filesystems.
         services.prometheus.exporters.zfs = {
           enable = true;
           extraFlags = [
