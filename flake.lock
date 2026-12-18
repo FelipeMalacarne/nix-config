@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1793372743,
-        "narHash": "sha256-dPBh5woFGrGPf0hQbv7zZ6YUnuxnygdlJz87TTWFQHQ=",
+        "lastModified": 1795985703,
+        "narHash": "sha256-GQpwb3+F+gflR6eYq4f2e1RdrO7KwI3MB8Wm7bdm4gU=",
         "owner": "FelipeMalacarne",
         "repo": "artcraft-flake",
-        "rev": "11b5087d0cf24b4d83ff75222dd039d8a73d72e8",
+        "rev": "f468405a04608d96f6a15ee56c8d28f514d8e36b",
         "type": "github"
       },
       "original": {
