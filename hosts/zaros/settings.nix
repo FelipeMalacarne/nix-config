@@ -13,7 +13,13 @@ in
     my.recording.microphone = "alsa_input.usb-3142_fifine_Microphone-00.analog-stereo";
 
     programs.artcraft = {
-      apps.filmcraft.enable = true;
+      apps = {
+        filmcraft.enable = true;
+        photocraft.enable = true;
+        effectcraft.enable = true;
+        pdfcraft.enable = true;
+        soundcraft.enable = true;
+      };
       mcp.enable = true;
     };
   };
