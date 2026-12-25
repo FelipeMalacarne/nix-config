@@ -32,24 +32,30 @@ in
     }:
     let
       # Documentation-range addresses; the feature's behavior, not a host's values.
-      selected = fixtures.mkFeatureConfig [
-        self.modules.nixos.server
-        self.modules.nixos.lan-hosts
-        {
-          networking.hostName = "home-a";
-          my.infrastructure.machines = {
-            home-a.lanAddress = "192.0.2.10";
-            home-b.lanAddress = "192.0.2.20";
-            roaming.tailnetName = "roaming.example.ts.net";
-          };
-        }
-      ];
+      mkHome =
+        modules:
+        fixtures.mkFeatureConfig (
+          [
+            self.modules.nixos.server
+            {
+              networking.hostName = "home-a";
+              my.infrastructure.machines = {
+                home-a.lanAddress = "192.0.2.10";
+                home-b.lanAddress = "192.0.2.20";
+                roaming.tailnetName = "roaming.example.ts.net";
+              };
+            }
+          ]
+          ++ modules
+        );
+      unselected = mkHome [ ];
+      selected = mkHome [ self.modules.nixos.lan-hosts ];
     in
     {
       checks = lib.optionalAttrs (system == "x86_64-linux") {
         lan-hosts = mkAssertCheck "lan-hosts" [
           {
-            assertion = !(fixtures.serverOnly.networking.hosts ? "192.0.2.20");
+            assertion = !(unselected.networking.hosts ? "192.0.2.20");
             message = "The server profile must not add LAN host entries.";
           }
           {

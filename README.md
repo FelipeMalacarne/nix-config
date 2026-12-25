@@ -170,9 +170,10 @@ Shared inventory defaults merge per setting. For example, overriding
 settings for GitHub and all unrelated hosts. The same holds for
 `my.infrastructure.machines`, the network facts machines use to reach each other
 (LAN and tailnet addresses, MagicDNS names, the Wake-on-LAN MAC). Hosts derive
-values such as the Blocky listener, the tailnet route and `wake-zaros` from it
-rather than repeating literals. The `openssh` feature authorizes
-`my.infrastructure.ssh.authorizedKeys`, and `internal-ca` trusts the home-lab CA.
+values such as the Blocky listener, the tailnet route, `wake-zaros` and the
+`lan-hosts` entries in `/etc/hosts` from it rather than repeating literals. The
+`openssh` feature authorizes `my.infrastructure.ssh.authorizedKeys`, and
+`internal-ca` trusts the home-lab CA.
 
 OpenClaw's configuration and flake dependency have been retired. Existing runtime
 data and the encrypted legacy credential are preserved; their deletion or

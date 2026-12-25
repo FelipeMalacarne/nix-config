@@ -116,8 +116,8 @@ in
               let
                 lanOf = host: name: host.my.infrastructure.machines.${name}.lanAddress;
               in
-              zaros.networking.hosts.${lanOf zaros "saradomin"} == [ "saradomin" ]
-              && saradomin.networking.hosts.${lanOf saradomin "zaros"} == [ "zaros" ];
+              zaros.networking.hosts.${lanOf zaros "saradomin"} or [ ] == [ "saradomin" ]
+              && saradomin.networking.hosts.${lanOf saradomin "zaros"} or [ ] == [ "zaros" ];
             message = "Zaros and saradomin must resolve each other's short name to the LAN address.";
           }
         ];
