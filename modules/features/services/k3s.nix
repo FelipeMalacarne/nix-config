@@ -27,6 +27,17 @@
           example = [ "local-storage" ];
           description = "Packaged components k3s does not deploy, besides Traefik, which it never deploys.";
         };
+
+        systemReservedMemory = lib.mkOption {
+          type = lib.types.nullOr lib.types.ints.positive;
+          default = null;
+          example = 4 * 1024 * 1024 * 1024;
+          description = ''
+            Memory, in bytes, kept from the pods for everything else on the
+            host: k3s itself, the system and the ZFS ARC. Without it, k3s
+            counts all of the RAM as the pods'.
+          '';
+        };
       };
 
       config = {
@@ -35,6 +46,9 @@
           role = "server";
           disable = [ "traefik" ] ++ cfg.disable;
           extraFlags = toString (map (san: "--tls-san=${san}") cfg.tlsSans);
+          extraKubeletConfig = lib.mkIf (cfg.systemReservedMemory != null) {
+            systemReserved.memory = toString cfg.systemReservedMemory;
+          };
         };
 
         # open k3s api port within tailscale interface only

@@ -210,6 +210,16 @@ in
             assertion = lib.hasInfix "--disable=local-storage" saradomin.systemd.services.k3s.serviceConfig.ExecStart;
             message = "Saradomin's k3s must not deploy the local-path provisioner.";
           }
+          {
+            # The scheduler does not know about the ARC and would promise its
+            # memory to the pods.
+            assertion =
+              let
+                reserved = saradomin.my.k3s.systemReservedMemory;
+              in
+              reserved != null && reserved > saradomin.my.zfs.arcMax;
+            message = "Saradomin's k3s must reserve more memory for the host than the ARC may take.";
+          }
         ];
 
         zaros-storage = mkAssertCheck "zaros-storage" [

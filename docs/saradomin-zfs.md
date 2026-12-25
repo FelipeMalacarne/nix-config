@@ -41,7 +41,8 @@ The `zfs` feature (`modules/features/system/zfs/`) sets the rest:
 - The host ID is `c9f0eb3c`, the first 8 hex characters of saradomin's
   `/etc/machine-id`. ZFS records it in every pool, and phase 3 keeps the
   machine ID.
-- The ARC takes at most 3 GiB of the 16 GiB, and the k3s pods the rest.
+- The ARC takes at most 3 GiB of the 16 GiB. k3s reserves that and 1.5 GiB
+  more for the host (`my.k3s.systemReservedMemory`), and the pods get the rest.
 - ZFS scrubs every pool monthly and trims weekly. smartd watches every disk.
 - The `media` pool is imported after the boot pools are mounted, and nothing
   waits for it. Without the USB disk, `zfs-import-media.service` tries for
