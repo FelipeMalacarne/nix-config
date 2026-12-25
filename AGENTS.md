@@ -240,8 +240,8 @@ Preserve these rules:
 ```sh
 make fmt
 make fmt-check
-make eval-check
-make check
+make eval-check                # whole flake: not for agents, see below
+make check                     # whole flake: not for agents, see below
 make inventory HOST=zaros      # aspects and packages one host installs
 make catalog                   # every aspect and the hosts that import it
 make build-all                 # Linux: all NixOS closures
@@ -249,6 +249,15 @@ make build-darwin              # MacBook closure
 make switch HOST=zaros         # guarded activation
 make secrets                   # edit SOPS secrets
 ```
+
+Agents never run `make check`, `make eval-check` or `nix flake check` on
+zaros: each evaluates every host at once, and two in parallel passed 10 GB of
+RAM and froze the machine. To validate a PR, an agent evaluates only the
+affected hosts, comparing
+`nix eval .#nixosConfigurations.<host>.config.system.build.toplevel.drvPath`
+(or `nix build --dry-run`) before and after, and builds only the checks the PR
+touches with `nix build .#checks.x86_64-linux.<name>`. The full flake check
+runs at merge, outside agent sessions.
 
 The flake only sees files Git tracks: `git add` new files (no commit needed)
 before evaluating. For a refactor meant to leave behavior unchanged, compare
