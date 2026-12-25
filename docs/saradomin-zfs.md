@@ -41,7 +41,13 @@ The `zfs` feature (`modules/features/system/zfs/`) sets the rest:
 - The host ID is `c9f0eb3c`, the first 8 hex characters of saradomin's
   `/etc/machine-id`. ZFS records it in every pool, and phase 3 keeps the
   machine ID.
-- The ARC takes at most 3 GiB of the 16 GiB, and the k3s pods the rest.
+- The ARC takes at most 3 GiB of the 16 GiB. The kubelet keeps 2 GiB from the
+  pods for the host (`my.k3s.systemReservedMemory`), less than the ARC, so the
+  pods' requests and a job of the Actions runner still fit; ZFS shrinks the ARC
+  under memory pressure. k3s copies the kubelet configuration to
+  `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/10-cli-config.conf` and never
+  deletes it: after a rollback, remove that file and restart k3s, or the
+  reservation stays.
 - ZFS scrubs every pool monthly and trims weekly. smartd watches every disk.
 - The `media` pool is imported after the boot pools are mounted, and nothing
   waits for it. Without the USB disk, `zfs-import-media.service` tries for
