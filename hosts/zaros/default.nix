@@ -39,6 +39,7 @@
     gaming
     recomplauncher
     # services
+    github-actions-runner
     ollama
     openssh
     restic

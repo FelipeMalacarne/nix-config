@@ -43,6 +43,17 @@ in
       # left for the desktop and a dev client.
       slots = 4;
     };
+    # CI of Mapa do Acerto; the ARC scale set on saradomin shares the label. 16 threads and
+    # 30 GB: three jobs at once, each below the desktop in priority.
+    githubActionsRunner = {
+      url = "https://github.com/FelipeMalacarne/mapa-do-acerto";
+      labels = [ "mapa-ci" ];
+      count = 3;
+      githubApp = {
+        id = 6387177;
+        login = "FelipeMalacarne";
+      };
+    };
     rgb.color = config.lib.stylix.colors.withHashtag.base0E;
   };
 
