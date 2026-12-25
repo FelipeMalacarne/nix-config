@@ -3,6 +3,7 @@
   perSystem =
     {
       lib,
+      pkgs,
       system,
       fixtures,
       mkAssertCheck,
@@ -27,7 +28,8 @@
         );
       selected = withZfs [ ];
       exporter = selected.services.prometheus.exporters.zfs;
-      withExporterInterface = withZfs [ { my.zfs.exporter.interfaces = [ "cni0" ]; } ];
+      textfileService = selected.systemd.services.zpool-status-textfile;
+      textfileTimer = selected.systemd.timers.zpool-status-textfile;
       withExtraPool = withZfs [ { my.zfs.extraPools = [ "media" ]; } ];
       mediaImport = withExtraPool.systemd.services.zfs-import-media;
       withSnapshots = withZfs [
@@ -68,6 +70,7 @@
     in
     {
       checks = lib.optionalAttrs (system == "x86_64-linux") {
+        zpool-status-textfile = import ./config/test-zpool-status.nix { inherit pkgs; };
         zfs = mkAssertCheck "zfs" [
           {
             assertion =
@@ -124,11 +127,14 @@
           }
           {
             assertion =
-              selected.networking.firewall.interfaces == { }
-              && !exporter.openFirewall
-              && withExporterInterface.networking.firewall.interfaces.cni0.allowedTCPPorts == [ exporter.port ]
-              && lib.attrNames withExporterInterface.networking.firewall.interfaces == [ "cni0" ];
-            message = "The ZFS exporter port must open only on the interfaces of my.zfs.exporter.interfaces, never on all of them.";
+              textfileService.serviceConfig.Type == "oneshot"
+              && textfileService.serviceConfig.User == "zpool-textfile"
+              && textfileService.environment.TEXTFILE == "/var/lib/node-exporter-textfile/zpool_status.prom"
+              && textfileService.serviceConfig.TimeoutStartSec == "2min"
+              && textfileTimer.timerConfig.OnUnitActiveSec == "5min"
+              && lib.elem "timers.target" textfileTimer.wantedBy
+              && lib.elem "d /var/lib/node-exporter-textfile 0755 zpool-textfile zpool-textfile -" selected.systemd.tmpfiles.rules;
+            message = "zpool status must be written every five minutes, by an unprivileged user, to a directory that node-exporter reads through the host root.";
           }
           {
             assertion = !selected.services.sanoid.enable;
