@@ -259,6 +259,17 @@ in
           }
           {
             assertion = lib.all (
+              host:
+              lib.all (
+                name:
+                requiresDataDisk host "github-runner-${name}" host.my.githubActionsRunner.workRoot
+                && reappliesTmpfiles host "github-runner-${name}" "github-actions-runner"
+              ) (lib.attrNames host.services.github-runners)
+            ) zarosLayouts;
+            message = "The CI runners' checkouts and caches must live on the data disk, and each runner must start only once it is mounted and its work directory exists.";
+          }
+          {
+            assertion = lib.all (
               host: noCow host "${dockerData host}/volumes" && noCow host "/data/vm"
             ) zarosLayouts;
             message = "The Docker volumes, where the databases run, and the VM area must be No_COW.";

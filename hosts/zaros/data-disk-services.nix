@@ -7,6 +7,7 @@ in
   # Points each service at its area of ./data-disk.nix.
   virtualisation.docker.daemon.settings.data-root = "/data/containers/docker";
   my.orca.workspaces = "/data/work/orca";
+  my.githubActionsRunner.workRoot = "/data/work/github-actions-runner";
   services.ollama.modelsDir = "/data/models/ollama";
 
   # Only the build's temporary directory moves; its sandbox chroot and outputs
