@@ -70,6 +70,7 @@
     # apps
     artcraft
     chronicle
+    claude-desktop
     office
     webapps
     webos-dev-manager

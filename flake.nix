@@ -114,6 +114,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    claude-desktop = {
+      url = "github:aaddrick/claude-desktop-debian";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-parts.follows = "flake-parts";
+    };
+
     hermes-agent = {
       url = "github:NousResearch/hermes-agent";
       # Keep upstream's Electron version paired with its fixed header checksum.
