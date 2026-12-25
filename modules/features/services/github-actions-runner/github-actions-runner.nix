@@ -88,9 +88,10 @@ in
             IOWeight = 20;
             # The runner reads /proc/1/cgroup before it starts `services:` containers.
             ProtectProc = "default";
-            # Upstream restarts only after a clean exit; a failed registration retries too.
+            # Upstream restarts only after a clean exit; a failed registration retries too. An
+            # ephemeral runner restarts after every job, so the delay is paid per job.
             Restart = lib.mkForce "always";
-            RestartSec = "30s";
+            RestartSec = "5s";
           };
         });
 
