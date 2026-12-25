@@ -112,6 +112,17 @@ in
           }
         ];
 
+        background-caps = mkAssertCheck "background-caps" [
+          {
+            assertion =
+              lib.all (
+                name: zaros.systemd.services."github-runner-${name}".serviceConfig.Slice or null == "ci.slice"
+              ) (lib.attrNames zaros.services.github-runners)
+              && zaros.virtualisation.docker.daemon.settings.cgroup-parent or null == "ci.slice";
+            message = "Zaros's CI runners and the containers its jobs start must run in ci.slice, below the desktop.";
+          }
+        ];
+
         # Evaluation only: building the VM would build the layout's disk image.
         zaros-vm = mkAssertCheck "zaros-vm" [
           {
