@@ -211,14 +211,15 @@ in
             message = "Saradomin's k3s must not deploy the local-path provisioner.";
           }
           {
-            # The scheduler does not know about the ARC and would promise its
-            # memory to the pods.
+            # The scheduler would otherwise promise all of the RAM to the pods.
             assertion =
               let
                 reserved = saradomin.my.k3s.systemReservedMemory;
               in
-              reserved != null && reserved > saradomin.my.zfs.arcMax;
-            message = "Saradomin's k3s must reserve more memory for the host than the ARC may take.";
+              reserved != null
+              && saradomin.services.k3s.extraKubeletConfig.systemReserved.memory or null == toString reserved
+              && lib.hasInfix "--kubelet-arg=config=" saradomin.systemd.services.k3s.serviceConfig.ExecStart;
+            message = "Saradomin's k3s must pass its kubelet a memory reservation for the host.";
           }
         ];
 

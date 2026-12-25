@@ -1,4 +1,3 @@
-{ config, ... }:
 {
   my.zfs = {
     # The first 8 hex characters of /etc/machine-id, which the reinstall
@@ -14,8 +13,8 @@
   # pool, so the local-path provisioner has nothing left to serve.
   my.k3s.disable = [ "local-storage" ];
 
-  # The ARC, and 1.5 GiB for the k3s process. The rest of the system takes
-  # about 1 GiB more, but reserving it too would leave the pods less than they
-  # request: 10.3 GiB in December 2026, against the 10.9 GiB this leaves.
-  my.k3s.systemReservedMemory = config.my.zfs.arcMax + 1536 * 1024 * 1024;
+  # Less than the ARC may take, which ZFS gives back under memory pressure:
+  # the 15.4 GiB the node reports must still fit the pods' requests and a job
+  # of the Actions runner (2.5 GiB with dind), with at least 512 MiB to spare.
+  my.k3s.systemReservedMemory = 2 * 1024 * 1024 * 1024;
 }
