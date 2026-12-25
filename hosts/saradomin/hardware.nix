@@ -24,6 +24,16 @@
   boot.kernelModules = [ "kvm-intel" ];
   boot.extraModulePackages = [ ];
 
+  # Both disks sit behind a SATA bridge: the SSD on the AHCI controller, the
+  # USB disk on its enclosure. smartctl scans the SSD as plain SCSI, which hides
+  # its ATA attributes, so each disk gets the SAT type explicitly. The names may
+  # swap across boots, but the exporter labels every series with the model and
+  # serial.
+  services.prometheus.exporters.smartctl.devices = [
+    "/dev/sda;sat"
+    "/dev/sdb;sat"
+  ];
+
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
   hardware.cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
 }

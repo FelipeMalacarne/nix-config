@@ -172,15 +172,16 @@ in
           }
           {
             # Pods are the only scrapers; the host names their bridge. Physical
-            # interfaces (en*, wl*, eth*) and the tailnet's must not carry it.
+            # interfaces (en*, wl*, eth*) and the tailnet's must not carry any
+            # exporter. The ZFS and SMART exporters carry the pool and disk health
+            # that Grafana alerts on, so both must run.
             assertion =
               let
-                exporter = saradomin.services.prometheus.exporters.zfs;
-                opensPort = lib.attrNames (
-                  lib.filterAttrs (
-                    _: rules: lib.elem exporter.port rules.allowedTCPPorts
-                  ) saradomin.networking.firewall.interfaces
-                );
+                exporters = saradomin.services.prometheus.exporters;
+                interfaces = saradomin.networking.firewall.interfaces;
+                opensPort =
+                  exporter:
+                  lib.attrNames (lib.filterAttrs (_: rules: lib.elem exporter.port rules.allowedTCPPorts) interfaces);
                 reachesOutside =
                   name:
                   name == saradomin.services.tailscale.interfaceName
@@ -189,13 +190,20 @@ in
                     "wl"
                     "eth"
                   ];
+                listed = saradomin.my.prometheus.exporters;
+                scoped =
+                  exporter:
+                  opensPort exporter != [ ]
+                  && !lib.any reachesOutside (opensPort exporter)
+                  && !lib.elem exporter.port saradomin.networking.firewall.allowedTCPPorts
+                  && !exporter.openFirewall;
               in
-              exporter.enable
-              && opensPort != [ ]
-              && !lib.any reachesOutside opensPort
-              && !lib.elem exporter.port saradomin.networking.firewall.allowedTCPPorts
-              && !exporter.openFirewall;
-            message = "Saradomin must open the ZFS exporter only on a pod network interface, never globally, on a physical interface or on the tailnet.";
+              lib.all (name: lib.elem name listed) [
+                "zfs"
+                "smartctl"
+              ]
+              && lib.all (name: scoped exporters.${name}) listed;
+            message = "Saradomin must run the ZFS and SMART exporters, each open only on a pod network interface, never globally, on a physical interface or on the tailnet.";
           }
           {
             # Every volume lives in an OpenEBS ZFS class.

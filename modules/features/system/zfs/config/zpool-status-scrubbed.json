@@ -1,0 +1,119 @@
+{
+  "output_version": {
+    "command": "zpool status",
+    "vers_major": 0,
+    "vers_minor": 1
+  },
+  "pools": {
+    "media": {
+      "name": "media",
+      "state": "ONLINE",
+      "pool_guid": "4518949048389503488",
+      "txg": "138509",
+      "spa_version": "5000",
+      "zpl_version": "5",
+      "vdevs": {
+        "media": {
+          "name": "media",
+          "vdev_type": "root",
+          "guid": "4518949048389503488",
+          "class": "normal",
+          "state": "ONLINE",
+          "alloc_space": "227524218880",
+          "total_space": "3985729650688",
+          "def_space": "3985729650688",
+          "read_errors": "0",
+          "write_errors": "0",
+          "checksum_errors": "0",
+          "vdevs": {
+            "usb-TOSHIBA_EXTERNAL_USB_20260811002432F-0:0": {
+              "name": "usb-TOSHIBA_EXTERNAL_USB_20260811002432F-0:0",
+              "vdev_type": "disk",
+              "guid": "9728764509477610675",
+              "path": "/dev/disk/by-id/usb-TOSHIBA_EXTERNAL_USB_20260811002432F-0:0-part1",
+              "class": "normal",
+              "state": "ONLINE",
+              "alloc_space": "227524218880",
+              "total_space": "3985729650688",
+              "def_space": "3985729650688",
+              "rep_dev_size": "3985734369280",
+              "phys_space": "4000776716288",
+              "read_errors": "0",
+              "write_errors": "0",
+              "checksum_errors": "0",
+              "slow_ios": "0"
+            }
+          }
+        }
+      },
+      "error_count": "0",
+      "scan_stats": {
+        "function": "RESILVER",
+        "state": "FINISHED",
+        "start_time": "1797100000",
+        "end_time": "1797100500",
+        "errors": "0"
+      }
+    },
+    "rpool": {
+      "name": "rpool",
+      "state": "ONLINE",
+      "pool_guid": "17657757888222037580",
+      "txg": "137584",
+      "spa_version": "5000",
+      "zpl_version": "5",
+      "vdevs": {
+        "rpool": {
+          "name": "rpool",
+          "vdev_type": "root",
+          "guid": "17657757888222037580",
+          "class": "normal",
+          "state": "ONLINE",
+          "alloc_space": "44103110656",
+          "total_space": "498216206336",
+          "def_space": "498216206336",
+          "read_errors": "0",
+          "write_errors": "0",
+          "checksum_errors": "3",
+          "vdevs": {
+            "wwn-0x5000000000000336-part3": {
+              "name": "wwn-0x5000000000000336-part3",
+              "vdev_type": "disk",
+              "guid": "7969123484485319790",
+              "path": "/dev/disk/by-id/wwn-0x5000000000000336-part3",
+              "class": "normal",
+              "state": "ONLINE",
+              "alloc_space": "44103110656",
+              "total_space": "498216206336",
+              "def_space": "498216206336",
+              "rep_dev_size": "498220924928",
+              "phys_space": "502445113344",
+              "read_errors": "0",
+              "write_errors": "0",
+              "checksum_errors": "3",
+              "slow_ios": "0"
+            }
+          }
+        }
+      },
+      "error_count": "2",
+      "scan_stats": {
+        "function": "SCRUB",
+        "state": "FINISHED",
+        "start_time": "1797000000",
+        "end_time": "1797003600",
+        "to_examine": "43907698688",
+        "examined": "43907698688",
+        "skipped": "0",
+        "processed": "43907698688",
+        "errors": "3",
+        "bytes_per_scan": "43907698688",
+        "pass_start": "1797000000",
+        "scrub_pause": "0",
+        "scrub_spent_paused": "0",
+        "issued_bytes_per_scan": "43907698688",
+        "issued": "43907698688"
+      }
+    }
+  }
+}

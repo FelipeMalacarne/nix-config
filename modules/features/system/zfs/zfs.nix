@@ -1,3 +1,7 @@
+{ config, ... }:
+let
+  registry = config.flake.modules;
+in
 {
   flake.modules.nixos.zfs =
     {
@@ -23,8 +27,20 @@
         }
       ) cfg.dailySnapshots;
       replicating = target != null && cfg.dailySnapshots != { };
+      textfileDir = "/var/lib/node-exporter-textfile";
+      zpoolStatusMetrics = pkgs.writeShellApplication {
+        name = "zpool-status-metrics";
+        runtimeInputs = [
+          config.boot.zfs.package
+          pkgs.coreutils
+          pkgs.jq
+        ];
+        text = builtins.readFile ./config/zpool-status-metrics.sh;
+      };
     in
     {
+      imports = [ registry.nixos.prometheus-exporters ];
+
       options.my.zfs = {
         hostId = lib.mkOption {
           type = lib.types.strMatching "[0-9a-f]{8}";
@@ -79,17 +95,6 @@
           '';
         };
 
-        exporter.interfaces = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = [ ];
-          example = [ "cni0" ];
-          description = ''
-            Network interfaces on which the firewall admits scrapes of the
-            Prometheus ZFS exporter. The exporter listens on every address, so
-            without an interface here only the host itself reaches it.
-          '';
-        };
-
         replica.target = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
@@ -135,8 +140,8 @@
         # The snapshot collector costs one series per snapshot and property, so
         # it exports the creation time and the space used only. The volume collector
         # is off because the pools hold no zvols, only filesystems.
+        my.prometheus.exporters = [ "zfs" ];
         services.prometheus.exporters.zfs = {
-          enable = true;
           extraFlags = [
             "--collector.dataset-snapshot"
             "--properties.dataset-snapshot=creation,used"
@@ -144,9 +149,25 @@
             "--properties.dataset-filesystem=available,used,referenced,refquota,quota,usedbysnapshots,written"
           ];
         };
-        networking.firewall.interfaces = lib.genAttrs cfg.exporter.interfaces (_: {
-          allowedTCPPorts = [ config.services.prometheus.exporters.zfs.port ];
-        });
+
+        # node-exporter's textfile collector reads this directory through the
+        # host root that its DaemonSet mounts. zpool status carries what the
+        # exporter above cannot: the errors of each vdev, the permanent data
+        # errors and the end of the last scrub, so a scrub that finds checksum
+        # errors on an ONLINE pool is no longer silent.
+        users.users.zpool-textfile = {
+          isSystemUser = true;
+          group = "zpool-textfile";
+        };
+        users.groups.zpool-textfile = { };
+        systemd.tmpfiles.rules = [ "d ${textfileDir} 0755 zpool-textfile zpool-textfile -" ];
+        systemd.timers.zpool-status-textfile = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "1min";
+            OnUnitActiveSec = "5min";
+          };
+        };
 
         services.sanoid = lib.mkIf (cfg.dailySnapshots != { }) (
           lib.mkMerge [
@@ -249,6 +270,37 @@
         # local-fs.target, would then wait up to a minute for a missing disk,
         # and the target would fail.
         systemd.services = lib.mkMerge [
+          {
+            zpool-status-textfile = {
+              description = "Write zpool status as Prometheus metrics";
+              after = [ "zfs.target" ];
+              environment = {
+                TEXTFILE = "${textfileDir}/zpool_status.prom";
+                JQ_PROGRAM = "${./config/zpool-status.jq}";
+              };
+              serviceConfig = {
+                Type = "oneshot";
+                ExecStart = lib.getExe zpoolStatusMetrics;
+                User = "zpool-textfile";
+                Group = "zpool-textfile";
+                # A failed run leaves the old file, whose collected timestamp then
+                # ages for alerting to notice.
+                ReadWritePaths = [ textfileDir ];
+                ProtectSystem = "strict";
+                ProtectHome = true;
+                PrivateTmp = true;
+                PrivateNetwork = true;
+                NoNewPrivileges = true;
+                ProtectKernelModules = true;
+                ProtectControlGroups = true;
+                RestrictAddressFamilies = [ "AF_UNIX" ];
+                MemoryDenyWriteExecute = true;
+                RestrictNamespaces = true;
+                LockPersonality = true;
+                CapabilityBoundingSet = "";
+              };
+            };
+          }
           (lib.genAttrs (map (pool: "zfs-import-${pool}") cfg.extraPools) (_: {
             requiredBy = lib.mkForce [ ];
             before = lib.mkForce [ "shutdown.target" ];
