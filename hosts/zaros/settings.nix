@@ -43,12 +43,12 @@ in
       # left for the desktop and a dev client.
       slots = 4;
     };
-    # CI of Mapa do Acerto; the ARC scale set on saradomin shares the label. 16 threads and
-    # 30 GB: three jobs at once, each below the desktop in priority.
+    # CI of Mapa do Acerto; the repository variable CI_RUNNER sends it elsewhere. 16 threads
+    # and 30 GB: five jobs at once, one PR's worth, each below the desktop in priority.
     githubActionsRunner = {
       url = "https://github.com/FelipeMalacarne/mapa-do-acerto";
       labels = [ "mapa-ci" ];
-      count = 3;
+      count = 5;
       githubApp = {
         id = 6387177;
         login = "FelipeMalacarne";
