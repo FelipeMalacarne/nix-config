@@ -38,6 +38,7 @@ let
   # Facts other machines refer to; each host still owns its own configuration.
   machineDefaults = {
     zaros = {
+      lanAddress = "10.10.0.20";
       tailnetName = "zaros.osiris-fish.ts.net";
       macAddress = "04:7c:16:db:d9:e1";
     };
@@ -53,7 +54,11 @@ let
       lanAddress = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
-        description = "Static home-LAN IPv4 address.";
+        description = ''
+          Static home-LAN IPv4 address, reserved on the router. Only machines
+          that never leave home have one: hosts that import `lan-hosts` map
+          its short name to it in /etc/hosts.
+        '';
       };
       tailnetAddress = lib.mkOption {
         type = lib.types.nullOr lib.types.str;

@@ -62,7 +62,9 @@ reach every other port on Saradomin.
 
 ## TP-Link Deco
 
-1. Reserve `10.10.0.10` for Saradomin.
+1. Reserve `10.10.0.10` for Saradomin and `10.10.0.20` for Zaros. The
+   `lan-hosts` aspect maps each machine's short name to its address in
+   `/etc/hosts` on the other one.
 2. In the Deco app, open **More > Advanced > DHCP Server** and set the primary
    DNS to `10.10.0.10`. Leave the secondary empty: clients use a secondary
    whenever they like, and those queries would skip the ad blocking.

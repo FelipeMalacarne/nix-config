@@ -5,11 +5,9 @@
 }:
 let
   user = config.my.user.name;
-  inherit (config.my.infrastructure) machines;
 in
 {
   home-manager.users.${user} = {
-    my.infrastructure.ssh.hosts.saradomin.HostName = machines.saradomin.lanAddress;
     my.recording.microphone = "alsa_input.usb-3142_fifine_Microphone-00.analog-stereo";
 
     programs.artcraft = {

@@ -110,6 +110,16 @@ in
             assertion = builtins.elem "--accept-routes=false" zaros.services.tailscale.extraSetFlags;
             message = "Zaros must refuse tailnet routes on every start.";
           }
+          {
+            # Both machines stay home, so they reach each other on the LAN.
+            assertion =
+              let
+                lanOf = host: name: host.my.infrastructure.machines.${name}.lanAddress;
+              in
+              zaros.networking.hosts.${lanOf zaros "saradomin"} or [ ] == [ "saradomin" ]
+              && saradomin.networking.hosts.${lanOf saradomin "zaros"} or [ ] == [ "zaros" ];
+            message = "Zaros and saradomin must resolve each other's short name to the LAN address.";
+          }
         ];
 
         # Evaluation only: building the VM would build the layout's disk image.
