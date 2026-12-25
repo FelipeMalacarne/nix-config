@@ -15,7 +15,7 @@ pkgs.runCommand "zpool-status-textfile"
     creation='{"media":1797305629,"rpool":1797340507}'
 
     render() {
-      jq -r --argjson creation "$creation" --argjson now 1797400000 -f "$program" "$1"
+      jq -r --argjson creation "$creation" --argjson previous "''${2:-{\}}" --argjson now 1797400000 -f "$program" "$1"
     }
 
     expect() {
@@ -58,6 +58,18 @@ pkgs.runCommand "zpool-status-textfile"
     # A resilver is not a scrub: media falls back to its creation.
     expect scrubbed.prom 'zpool_status_scrub_end_timestamp_seconds{pool="media"} 1797305629'
 
+    # A running scrub, and a resilver, keep the end the previous run exported.
+    jq '(.pools.rpool.scan_stats) |= {function: "SCRUB", state: "SCANNING", start_time: "1797390000"}' \
+      ${./zpool-status-scrubbed.json} > scanning.json
+    previous='{"rpool":1797380000,"media":1797390000}'
+    render scanning.json "$previous" > scanning.prom
+    promtool check metrics < scanning.prom
+    expect scanning.prom 'zpool_status_scrub_end_timestamp_seconds{pool="rpool"} 1797380000'
+    expect scanning.prom 'zpool_status_scrub_end_timestamp_seconds{pool="media"} 1797390000'
+    # No previous end: the creation stands in.
+    render scanning.json > scanning-fresh.prom
+    expect scanning-fresh.prom 'zpool_status_scrub_end_timestamp_seconds{pool="rpool"} 1797340507'
+
     # The service's script, with zpool and zfs stubbed, replaces the file in one
     # rename and leaves nothing behind.
     mkdir bin textfile
@@ -90,6 +102,23 @@ pkgs.runCommand "zpool-status-textfile"
     fi
     cmp before.prom "$TEXTFILE"
     [ "$(ls textfile)" = zpool_status.prom ]
+
+    # The script reads the previous file: a running scrub keeps its end, and a
+    # corrupt file falls back to the creation without failing the run.
+    cat > bin/zpool <<'STUB'
+    #!/bin/sh
+    case "$1" in
+      list) printf 'media\nrpool\n' ;;
+      status) cat scanning.json ;;
+    esac
+    STUB
+    cp "$TEXTFILE" before.prom
+    sed -i 's/^zpool_status_scrub_end_timestamp_seconds{pool="rpool"} .*/zpool_status_scrub_end_timestamp_seconds{pool="rpool"} 1797380000/' "$TEXTFILE"
+    PATH="$PWD/bin:${pkgs.jq}/bin:${pkgs.coreutils}/bin" ${pkgs.bash}/bin/bash -euo pipefail ${./zpool-status-metrics.sh}
+    expect "$TEXTFILE" 'zpool_status_scrub_end_timestamp_seconds{pool="rpool"} 1797380000'
+    printf '\377garbage{{\n' > "$TEXTFILE"
+    PATH="$PWD/bin:${pkgs.jq}/bin:${pkgs.coreutils}/bin" ${pkgs.bash}/bin/bash -euo pipefail ${./zpool-status-metrics.sh}
+    expect "$TEXTFILE" 'zpool_status_scrub_end_timestamp_seconds{pool="rpool"} 1797340507'
 
     touch $out
   ''

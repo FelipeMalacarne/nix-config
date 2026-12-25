@@ -130,6 +130,7 @@
               textfileService.serviceConfig.Type == "oneshot"
               && textfileService.serviceConfig.User == "zpool-textfile"
               && textfileService.environment.TEXTFILE == "/var/lib/node-exporter-textfile/zpool_status.prom"
+              && textfileService.serviceConfig.TimeoutStartSec == "2min"
               && textfileTimer.timerConfig.OnUnitActiveSec == "5min"
               && lib.elem "timers.target" textfileTimer.wantedBy
               && lib.elem "d /var/lib/node-exporter-textfile 0755 zpool-textfile zpool-textfile -" selected.systemd.tmpfiles.rules;

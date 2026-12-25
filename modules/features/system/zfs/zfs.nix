@@ -280,6 +280,10 @@ in
               };
               serviceConfig = {
                 Type = "oneshot";
+                # zpool status blocks on a suspended pool, such as a USB disk
+                # unplugged under IO; the staleness of the collected timestamp
+                # alerts for the rest.
+                TimeoutStartSec = "2min";
                 ExecStart = lib.getExe zpoolStatusMetrics;
                 User = "zpool-textfile";
                 Group = "zpool-textfile";
