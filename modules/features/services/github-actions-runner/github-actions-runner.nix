@@ -10,7 +10,16 @@ in
     let
       cfg = config.my.githubActionsRunner;
       user = "github-runner";
-      names = map (n: "${config.networking.hostName}-${toString n}") (lib.range 1 cfg.count);
+      # Runner name to the pool it serves.
+      runners = lib.concatMapAttrs (
+        poolName: pool:
+        lib.listToAttrs (
+          map (n: lib.nameValuePair "${config.networking.hostName}-${poolName}-${toString n}" pool) (
+            lib.range 1 pool.count
+          )
+        )
+      ) cfg.pools;
+      names = lib.attrNames runners;
       units = map (name: "github-runner-${name}") names;
       workDir = name: "${cfg.workRoot}/${name}";
       # Shared by every runner, so jobs keep caches between runs; they find it in $CI_CACHE_DIR.
@@ -24,20 +33,30 @@ in
       ];
 
       options.my.githubActionsRunner = {
-        url = lib.mkOption {
-          type = lib.types.str;
-          example = "https://github.com/owner/repo";
-          description = "Repository or organization the runners register with.";
-        };
-        labels = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = [ ];
-          description = "Labels that workflows select with `runs-on`, besides the defaults.";
-        };
-        count = lib.mkOption {
-          type = lib.types.ints.positive;
-          default = 1;
-          description = "Number of runners. Each runs one job at a time.";
+        pools = lib.mkOption {
+          default = { };
+          description = "Runners per repository: a personal account cannot share them between repositories.";
+          type = lib.types.attrsOf (
+            lib.types.submodule {
+              options = {
+                url = lib.mkOption {
+                  type = lib.types.str;
+                  example = "https://github.com/owner/repo";
+                  description = "Repository or organization the runners register with.";
+                };
+                labels = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  default = [ ];
+                  description = "Labels that workflows select with `runs-on`, besides the defaults.";
+                };
+                count = lib.mkOption {
+                  type = lib.types.ints.positive;
+                  default = 1;
+                  description = "Number of runners. Each runs one job at a time.";
+                };
+              };
+            }
+          );
         };
         githubApp = {
           id = lib.mkOption {
@@ -70,15 +89,15 @@ in
         users.groups.${user} = { };
 
         # Upstream `count` would give every runner the same workDir, hence one entry each.
-        services.github-runners = lib.genAttrs names (name: {
+        services.github-runners = lib.mapAttrs (name: pool: {
           enable = true;
-          inherit (cfg) url;
+          inherit (pool) url;
           githubApp = {
             inherit (cfg.githubApp) id login;
             privateKeyFile = config.sops.secrets."github-actions-runner/github-app-private-key".path;
           };
           ephemeral = true;
-          extraLabels = cfg.labels;
+          extraLabels = pool.labels;
           inherit user;
           group = user;
           workDir = workDir name;
@@ -94,7 +113,7 @@ in
             Restart = lib.mkForce "always";
             RestartSec = "5s";
           };
-        });
+        }) runners;
 
         systemd.tmpfiles.settings.github-actions-runner =
           lib.genAttrs ([ cacheDir ] ++ map workDir names)
