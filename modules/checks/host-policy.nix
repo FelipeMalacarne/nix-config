@@ -136,6 +136,22 @@ in
               && !(zaros.virtualisation.docker.daemon.settings ? cgroup-parent);
             message = "Zaros's CI runners and the containers its jobs start must run in ci.slice, below the desktop, and the other containers must stay out of it.";
           }
+          {
+            assertion =
+              zaros.systemd.slices.ci.sliceConfig.AllowedCPUs or null != null
+              &&
+                zaros.systemd.services.nix-daemon.serviceConfig.AllowedCPUs or null
+                == zaros.systemd.slices.ci.sliceConfig.AllowedCPUs;
+            message = "Zaros's CI and builds must leave the same cores to the desktop.";
+          }
+          {
+            assertion =
+              zaros.programs.gamemode.enable
+              ->
+                zaros.programs.gamemode.settings.custom.start or null != null
+                && zaros.programs.gamemode.settings.custom.end or null != null;
+            message = "On zaros, GameMode must take cores from CI while a game runs and give them back after.";
+          }
         ];
 
         # Evaluation only: building the VM would build the layout's disk image.
