@@ -17,6 +17,16 @@
         background = "2-7,10-15";
         game = "4-7,12-15";
       };
+      # "2-7,10-15" holds 12 CPUs.
+      countCpus =
+        set:
+        lib.foldl' (
+          count: range:
+          let
+            bounds = map lib.toInt (lib.splitString "-" range);
+          in
+          count + lib.last bounds - lib.head bounds + 1
+        ) 0 (lib.splitString "," set);
       # Root sets the slice; the user may only start or stop this unit.
       gameUnit = "ci-yields-to-game";
 
@@ -95,6 +105,8 @@
       # Each build already uses every core, so 4 at once keep the CPU busy. The default, one per
       # core, runs 16 compilers of every core each and multiplies the daemon's memory peak.
       nix.settings.max-jobs = 4;
+      # Nix counts the online CPUs, not the ones the daemon may use.
+      nix.settings.cores = countCpus cpus.background;
 
       # Orca runs its agents in one scope per daemon, beside the session's apps in app.slice.
       systemd.user.units."orca-daemon-.scope" = {
