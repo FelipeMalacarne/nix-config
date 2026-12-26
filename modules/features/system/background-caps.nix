@@ -1,7 +1,7 @@
 {
   # Background work runs below the desktop. Weights, not quotas: an idle host still gives it
-  # every core, and it yields once the desktop wants them. Memory caps are sized for zaros's
-  # 30 GiB.
+  # every core it may use, and it yields once the desktop wants them. Memory caps are sized for
+  # zaros's 30 GiB, CPU sets for its 7800X3D, where core N is CPUs N and N+8.
   flake.modules.nixos.background-caps =
     {
       config,
@@ -10,6 +10,26 @@
       ...
     }:
     let
+      systemctl = "${config.systemd.package}/bin/systemctl";
+      gamemode = config.programs.gamemode.enable;
+      # Cores 0 and 1 stay with the desktop. While a game runs, CI keeps cores 4 to 7.
+      cpus = {
+        background = "2-7,10-15";
+        game = "4-7,12-15";
+      };
+      # "2-7,10-15" holds 12 CPUs.
+      countCpus =
+        set:
+        lib.foldl' (
+          count: range:
+          let
+            bounds = map lib.toInt (lib.splitString "-" range);
+          in
+          count + lib.last bounds - lib.head bounds + 1
+        ) 0 (lib.splitString "," set);
+      # Root sets the slice; the user may only start or stop this unit.
+      gameUnit = "ci-yields-to-game";
+
       # The runner starts a job's `services:` and its steps' containers through the docker on
       # its PATH, so this one sends them to the slice and leaves dockerd's other containers
       # where they are. buildx starts its docker-container builder through the API, hence the
@@ -37,6 +57,7 @@
       # service inside system.slice would not lower it below user.slice.
       systemd.slices.ci.sliceConfig = {
         CPUWeight = 20;
+        AllowedCPUs = cpus.background;
         # Takes effect only with a scheduler or controller that honors it: BFQ or iocost.
         IOWeight = 20;
         # One job peaks at 12 GiB and four or more heavy jobs often overlap. 20 GiB holds the
@@ -61,7 +82,21 @@
           # Every build runs here, the host's and CI's alike: a job's `nix develop` builds and
           # downloads through this daemon, outside the slice. No MemoryMax, which would kill a
           # build; above this the daemon reclaims and swaps.
-          nix-daemon.serviceConfig.MemoryHigh = "10G";
+          nix-daemon.serviceConfig = {
+            MemoryHigh = "10G";
+            AllowedCPUs = cpus.background;
+          };
+        }
+        // lib.optionalAttrs gamemode {
+          ${gameUnit} = {
+            description = "Leave CI fewer cores while a game runs";
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecStart = "${systemctl} set-property --runtime ci.slice AllowedCPUs=${cpus.game}";
+              ExecStop = "${systemctl} set-property --runtime ci.slice AllowedCPUs=${cpus.background}";
+            };
+          };
         };
       # Desktop tasks preempt idle-policy builds at once.
       nix.daemonCPUSchedPolicy = "idle";
@@ -70,6 +105,8 @@
       # Each build already uses every core, so 4 at once keep the CPU busy. The default, one per
       # core, runs 16 compilers of every core each and multiplies the daemon's memory peak.
       nix.settings.max-jobs = 4;
+      # Nix counts the online CPUs, not the ones the daemon may use.
+      nix.settings.cores = countCpus cpus.background;
 
       # Orca runs its agents in one scope per daemon, beside the session's apps in app.slice.
       systemd.user.units."orca-daemon-.scope" = {
@@ -79,5 +116,21 @@
           CPUWeight=20
         '';
       };
+
+      # GameMode runs these as the user when the first game starts and the last one ends.
+      programs.gamemode.settings.custom = lib.mkIf gamemode {
+        start = "${systemctl} start ${gameUnit}.service";
+        end = "${systemctl} stop ${gameUnit}.service";
+      };
+      security.polkit.extraConfig = lib.mkIf gamemode ''
+        polkit.addRule(function (action, subject) {
+          if (action.id == "org.freedesktop.systemd1.manage-units"
+              && action.lookup("unit") == "${gameUnit}.service"
+              && (action.lookup("verb") == "start" || action.lookup("verb") == "stop")
+              && subject.user == "${config.my.user.name}") {
+            return polkit.Result.YES;
+          }
+        });
+      '';
     };
 }
