@@ -41,12 +41,22 @@ in
       # left for the desktop and a dev client.
       slots = 4;
     };
-    # CI of Mapa do Acerto; the repository variable CI_RUNNER sends it elsewhere. 16 threads
-    # and 30 GB: five jobs at once, one PR's worth, each below the desktop in priority.
     githubActionsRunner = {
-      url = "https://github.com/FelipeMalacarne/mapa-do-acerto";
-      labels = [ "mapa-ci" ];
-      count = 5;
+      pools = {
+        # The repository variable CI_RUNNER sends its jobs elsewhere. 16 threads and 30 GB: five
+        # jobs at once, one PR's worth, each below the desktop in priority.
+        mapa = {
+          url = "https://github.com/FelipeMalacarne/mapa-do-acerto";
+          labels = [ "mapa-ci" ];
+          count = 5;
+        };
+        # Its CI has two jobs, server and client.
+        alvorim = {
+          url = "https://github.com/FelipeMalacarne/alvorim";
+          labels = [ "alvorim-ci" ];
+          count = 2;
+        };
+      };
       githubApp = {
         id = 6387177;
         login = "FelipeMalacarne";
