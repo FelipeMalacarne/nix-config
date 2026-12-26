@@ -13,6 +13,9 @@ in
       names = map (n: "${config.networking.hostName}-${toString n}") (lib.range 1 cfg.count);
       units = map (name: "github-runner-${name}") names;
       workDir = name: "${cfg.workRoot}/${name}";
+      # Shared by every runner, so jobs keep caches between runs; they find it in $CI_CACHE_DIR.
+      # It shares the work directories' filesystem, so a store such as pnpm's reflinks from it.
+      cacheDir = "${cfg.workRoot}/cache";
     in
     {
       imports = [
@@ -80,12 +83,10 @@ in
           group = user;
           workDir = workDir name;
           extraPackages = [ config.virtualisation.docker.package ];
+          extraEnvironment.CI_CACHE_DIR = cacheDir;
           serviceOverrides = {
             SupplementaryGroups = [ "docker" ];
-            # Weights, not a quota: an idle host still gives a job every core.
-            Nice = 10;
-            CPUWeight = 20;
-            IOWeight = 20;
+            ReadWritePaths = [ cacheDir ];
             # The runner reads /proc/1/cgroup before it starts `services:` containers.
             ProtectProc = "default";
             # Upstream restarts only after a clean exit; a failed registration retries too. An
@@ -95,13 +96,15 @@ in
           };
         });
 
-        systemd.tmpfiles.settings.github-actions-runner = lib.genAttrs (map workDir names) (_: {
-          d = {
-            inherit user;
-            group = user;
-            mode = "0700";
-          };
-        });
+        systemd.tmpfiles.settings.github-actions-runner =
+          lib.genAttrs ([ cacheDir ] ++ map workDir names)
+            (_: {
+              d = {
+                inherit user;
+                group = user;
+                mode = "0700";
+              };
+            });
 
         # Same reason as ollama-models: tmpfiles can run before a work root on its own mount
         # exists, and the runner's sandbox fails on a missing work directory.

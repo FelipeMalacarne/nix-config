@@ -46,6 +46,7 @@
     tailscale
     wol
     # system
+    background-caps
     flatpak
     home-snapshots
     internal-ca

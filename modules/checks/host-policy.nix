@@ -122,6 +122,22 @@ in
           }
         ];
 
+        background-caps = mkAssertCheck "background-caps" [
+          {
+            assertion =
+              lib.all (
+                name:
+                let
+                  runner = zaros.systemd.services."github-runner-${name}";
+                  docker = lib.findFirst (p: lib.hasPrefix "docker" (lib.getName p)) { name = "none"; } runner.path;
+                in
+                runner.serviceConfig.Slice or null == "ci.slice" && lib.getName docker == "docker-in-ci-slice"
+              ) (lib.attrNames zaros.services.github-runners)
+              && !(zaros.virtualisation.docker.daemon.settings ? cgroup-parent);
+            message = "Zaros's CI runners and the containers its jobs start must run in ci.slice, below the desktop, and the other containers must stay out of it.";
+          }
+        ];
+
         # Evaluation only: building the VM would build the layout's disk image.
         zaros-vm = mkAssertCheck "zaros-vm" [
           {
