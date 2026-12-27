@@ -60,6 +60,8 @@ in
             "@repos" = area "${home}/repos";
             "@repos-snapshots" = area "${home}/repos/.snapshots";
             "@cache" = area "${home}/.cache";
+            # Recordings, kept out of the /home snapshots.
+            "@videos" = area "${home}/Videos";
             # Worktrees and other build-heavy work trees.
             "@work" = area "/data/work";
             "@containers" = area "/data/containers";
@@ -86,6 +88,9 @@ in
       mode = "0700";
     };
     "${home}/repos".d = owner // {
+      mode = "0755";
+    };
+    "${home}/Videos".d = owner // {
       mode = "0755";
     };
     "/data/scratch".d = owner // {
