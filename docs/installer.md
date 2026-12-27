@@ -35,6 +35,7 @@ without the disk:
 | `@repos` | `~/repos` | Repositories, with Snapper: 12 hourly and 3 daily snapshots |
 | `@repos-snapshots` | `~/repos/.snapshots` | Those snapshots |
 | `@cache` | `~/.cache` | Caches, with the Go module, npm and pnpm stores |
+| `@videos` | `~/Videos` | Recordings, outside the `/home` snapshots |
 | `@work` | `/data/work` | Orca's worktrees in `/data/work/orca`, bound to `~/orca/workspaces` |
 | `@containers` | `/data/containers` | Docker's data root, `/data/containers/docker` |
 | `@nix-build` | `/data/nix-build` | The nix-daemon's build directory |
@@ -528,8 +529,8 @@ ps -u "$USER" -o pid,comm
 Go on only if `ps` lists nothing but the console's shell, `ps` itself and the
 user manager, `systemd` and `(sd-pam)`. Stop any other process first, and run
 `ps` again. Then copy. `rsync -x` stays on the system disk, so it leaves out
-`~/repos`, `~/.cache` and the worktrees, which live on the data disk. The
-check prints nothing when the copy is complete.
+`~/repos`, `~/.cache`, `~/Videos` and the worktrees, which live on the data
+disk. The check prints nothing when the copy is complete.
 
 ```sh
 staging=/data/scratch/migration
