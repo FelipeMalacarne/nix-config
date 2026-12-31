@@ -10,6 +10,9 @@ let
     XCURSOR_THEME = "Bibata-Modern-Classic";
     XCURSOR_SIZE = "22";
     XCOMPOSEFILE = "${config.home.homeDirectory}/.XCompose";
+    # Hyprland and Umbriel do not reparent X windows; without this, Java (AWT) on XWayland
+    # sizes its content for a frame that is not there and leaves black bars around it.
+    _JAVA_AWT_WM_NONREPARENTING = "1";
   };
 in
 {
