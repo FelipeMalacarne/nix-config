@@ -81,5 +81,6 @@
     # games
     scape2011
     microbot
+    osrs-screenshots
   ];
 }
