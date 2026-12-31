@@ -28,6 +28,7 @@ in
           <dead_acute> <c> : "ç" ccedilla
           <dead_acute> <C> : "Ç" Ccedilla
         '';
+        home.packages = [ pkgs.wl-clipboard ];
         dconf.settings."org/gnome/desktop/interface".color-scheme = "prefer-dark";
         home.pointerCursor = {
           enable = true;
