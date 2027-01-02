@@ -189,7 +189,7 @@ in
           "Mod+T" = once "window-toggle-floating";
           "Mod+Ctrl+T" = once "window-focus-switch-floating";
           "Mod+C" = once "column-center";
-          "Mod+Shift+Space" = once "workspace-set-layout toggle scrolling dwindle";
+          "Mod+E" = once "workspace-set-layout toggle scrolling dwindle";
           "Mod+Alt+T" = once "layout-toggle-split";
           "Mod+Shift+P" = once "window-toggle-pinned";
           "Mod+Shift+R" = once "config-reload";
@@ -216,7 +216,6 @@ in
           "Mod+Shift+BracketLeft" = "window-move-to-workspace-previous";
           "Mod+Shift+Period" = "window-move-to-output-next";
           "Mod+Shift+Comma" = "window-move-to-output-previous";
-          "Mod+E" = once "column-toggle-tabbed";
           "Mod+Alt+Right" = "column-focus-tab-next";
           "Mod+Alt+Left" = "column-focus-tab-previous";
           "Mod+Ctrl+Comma" = "window-consume-or-expel-left";
